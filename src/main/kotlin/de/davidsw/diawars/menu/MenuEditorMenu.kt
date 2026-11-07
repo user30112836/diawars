@@ -20,7 +20,9 @@ class MenuEditorMenu(private val plugin: Diawars) {
     private enum class Mode { MOVE, HIDE }
 
     private data class Session(
-        val menuId: String,
+        var menuId: String,
+        /** Menu the editor was opened from; drives the history entry on finish. */
+        val originMenuId: String = menuId,
         var mode: Mode = Mode.MOVE,
         var selected: String? = null,
         var presets: Boolean = false,
@@ -68,14 +70,16 @@ class MenuEditorMenu(private val plugin: Diawars) {
                 session.selected = null
                 populate(inv, player)
             }
-            48 -> {
+            48 -> switchMenu(player, inv, session, -1)
+            49 -> finish(player, session)
+            50 -> switchMenu(player, inv, session, 1)
+            51 -> {
                 plugin.store.menuLayoutStore.resetMenu(player.uniqueId, session.menuId)
                 session.selected = null
                 populate(inv, player)
                 player.sendMessage(mm("<green>Das Menü wurde auf den Standard zurückgesetzt.</green>"))
             }
-            49 -> finish(player, session)
-            50 -> {
+            52 -> {
                 plugin.store.menuLayoutStore.resetAll(player.uniqueId)
                 session.selected = null
                 populate(inv, player)
@@ -132,9 +136,52 @@ class MenuEditorMenu(private val plugin: Diawars) {
         }
     }
 
+    /** Switches the editor to the previous/next editable menu without leaving it. */
+    private fun switchMenu(player: Player, inv: Inventory, session: Session, delta: Int) {
+        val index = EditableMenus.menus.indexOfFirst { it.id == session.menuId }
+        if (index < 0) return
+        val target = EditableMenus.menus.getOrNull(index + delta) ?: return
+        session.menuId = target.id
+        session.selected = null
+        session.presets = false
+        populate(inv, player)
+    }
+
     private fun finish(player: Player, session: Session) {
         sessions.remove(player.uniqueId)
-        plugin.menuManager.openEditableMenu(player, session.menuId)
+        // A menu reached with the arrows was never part of the menu history;
+        // opening it with memorize=true makes "Zurück" lead back to where the
+        // player started editing.
+        plugin.menuManager.openEditableMenu(
+            player,
+            session.menuId,
+            memorize = session.menuId != session.originMenuId,
+        )
+    }
+
+    /** Previous/next menu arrows in slots 48/50; grey panes when there is no neighbour. */
+    private fun renderMenuNav(inv: Inventory, session: Session) {
+        val index = EditableMenus.menus.indexOfFirst { it.id == session.menuId }
+        val previous = EditableMenus.menus.getOrNull(index - 1)
+        val next = EditableMenus.menus.getOrNull(index + 1)
+
+        inv.setItem(48, if (previous != null) item(
+            material = Material.ARROW,
+            name = mm("<yellow><bold>← Vorheriges Menü</bold></yellow>"),
+            lore = listOf(
+                mm("<gray>Wechselt zu </gray><white>${previous.displayName}</white>"),
+                mm("<gray>und bleibt im Bearbeiten-Modus.</gray>"),
+            ),
+        ) else item(Material.GRAY_STAINED_GLASS_PANE))
+
+        inv.setItem(50, if (next != null) item(
+            material = Material.ARROW,
+            name = mm("<yellow><bold>Nächstes Menü →</bold></yellow>"),
+            lore = listOf(
+                mm("<gray>Wechselt zu </gray><white>${next.displayName}</white>"),
+                mm("<gray>und bleibt im Bearbeiten-Modus.</gray>"),
+            ),
+        ) else item(Material.GRAY_STAINED_GLASS_PANE))
     }
 
     private fun populateLayout(
@@ -186,14 +233,7 @@ class MenuEditorMenu(private val plugin: Diawars) {
                 mm("<yellow>Klicken zum Öffnen</yellow>"),
             ),
         ))
-        inv.setItem(48, item(
-            material = Material.ANVIL,
-            name = mm("<red><bold>Menü zurücksetzen</bold></red>"),
-            lore = listOf(
-                mm("<gray>Stellt die Standardpositionen her</gray>"),
-                mm("<gray>und zeigt alle Buttons wieder an</gray>"),
-            ),
-        ))
+        renderMenuNav(inv, session)
         inv.setItem(49, item(
             material = Material.LIME_DYE,
             name = mm("<green><bold>Fertig</bold></green>"),
@@ -202,7 +242,15 @@ class MenuEditorMenu(private val plugin: Diawars) {
             ),
             glow = true,
         ))
-        inv.setItem(50, item(
+        inv.setItem(51, item(
+            material = Material.ANVIL,
+            name = mm("<red><bold>Menü zurücksetzen</bold></red>"),
+            lore = listOf(
+                mm("<gray>Stellt die Standardpositionen her</gray>"),
+                mm("<gray>und zeigt alle Buttons wieder an</gray>"),
+            ),
+        ))
+        inv.setItem(52, item(
             material = Material.TNT,
             name = mm("<red><bold>Alle Menüs zurücksetzen</bold></red>"),
             lore = listOf(
@@ -219,6 +267,8 @@ class MenuEditorMenu(private val plugin: Diawars) {
                 mm("<gray>Vorlage: </gray><white>${plugin.store.menuLayoutStore.preset(player.uniqueId).displayName}</white>"),
                 mm("<gray>Ausgeblendet: </gray><white>$hiddenCount</white>"),
                 mm(""),
+                mm("<gray>Mit den Pfeilen wechselst du das</gray>"),
+                mm("<gray>Menü, ohne den Editor zu verlassen.</gray>"),
                 mm("<dark_gray>Die Navigationsleiste bleibt fest.</dark_gray>"),
             ),
         ))
@@ -258,6 +308,7 @@ class MenuEditorMenu(private val plugin: Diawars) {
             name = mm("<yellow><bold>Zurück zur Bearbeitung</bold></yellow>"),
             lore = listOf(mm("<gray>Kehrt zur Menü-Vorschau zurück</gray>")),
         ))
+        renderMenuNav(inv, session)
         inv.setItem(49, item(
             material = Material.LIME_DYE,
             name = mm("<green><bold>Fertig</bold></green>"),
@@ -298,6 +349,10 @@ class MenuEditorMenu(private val plugin: Diawars) {
         if (slot == 47) {
             session.presets = false
             populate(inv, player)
+            return
+        }
+        if (slot == 48 || slot == 50) {
+            switchMenu(player, inv, session, if (slot == 48) -1 else 1)
             return
         }
         if (slot == 49) finish(player, session)

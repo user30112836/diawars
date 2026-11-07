@@ -109,12 +109,12 @@ class MenuManager(private val plugin: Diawars) {
     }
 
     /** Opens an editable menu by its layout id (used by the editor's "Fertig" button). */
-    fun openEditableMenu(player: Player, menuId: String) {
+    fun openEditableMenu(player: Player, menuId: String, memorize: Boolean = false) {
         when (menuId) {
-            EditableMenus.MAIN -> openMainMenu(player, memorize = false)
-            EditableMenus.SETTINGS -> openSettingsMenu(player, memorize = false)
-            EditableMenus.TOGGLES -> openTogglesMenu(player, memorize = false)
-            EditableMenus.VAULT -> openVaultMenu(player, memorize = false)
+            EditableMenus.MAIN -> openMainMenu(player, memorize)
+            EditableMenus.SETTINGS -> openSettingsMenu(player, memorize)
+            EditableMenus.TOGGLES -> openTogglesMenu(player, memorize)
+            EditableMenus.VAULT -> openVaultMenu(player, memorize)
         }
     }
 
