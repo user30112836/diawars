@@ -1,6 +1,7 @@
 package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.menu.EditableMenus
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.MenuUtils
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -27,6 +28,15 @@ class MenuManager(private val plugin: Diawars) {
         val TITLE_VAULT = mm("<green>Vault-Verwaltung</green>")
         val TITLE_VAULT_LIST = mm("<green>Vault-Liste</green>")
         val TITLE_IMAGE = mm("<green>Bilder</green>")
+        val TITLE_MENU_EDITOR = mm("<green>Menü bearbeiten</green>")
+
+        /** Titles of menus whose buttons may be rearranged/hidden. */
+        private val EDITABLE_TITLES = mapOf(
+            TITLE_MAIN to EditableMenus.MAIN,
+            TITLE_SETTINGS to EditableMenus.SETTINGS,
+            TITLE_TOGGLES to EditableMenus.TOGGLES,
+            TITLE_VAULT to EditableMenus.VAULT,
+        )
     }
 
     fun openMainMenu(player: Player, memorize: Boolean = true) {
@@ -90,6 +100,27 @@ class MenuManager(private val plugin: Diawars) {
         startUpdater({ plugin.menu.imageMenu.populateImageMenu(inv, player) }, player)
     }
 
+    /** Opens the layout editor for [menuId]; it is not part of the back/forward history. */
+    fun openMenuEditor(player: Player, menuId: String) {
+        if (EditableMenus.menu(menuId) == null) return
+        plugin.menu.menuEditor.begin(player, menuId)
+        val inv = openMenuInv(player, TITLE_MENU_EDITOR, memorize = false)
+        plugin.menu.menuEditor.populate(inv, player)
+    }
+
+    /** Opens an editable menu by its layout id (used by the editor's "Fertig" button). */
+    fun openEditableMenu(player: Player, menuId: String) {
+        when (menuId) {
+            EditableMenus.MAIN -> openMainMenu(player, memorize = false)
+            EditableMenus.SETTINGS -> openSettingsMenu(player, memorize = false)
+            EditableMenus.TOGGLES -> openTogglesMenu(player, memorize = false)
+            EditableMenus.VAULT -> openVaultMenu(player, memorize = false)
+        }
+    }
+
+    /** Layout id when [title] belongs to an editable menu, otherwise null. */
+    fun editableMenuId(title: Component): String? = EDITABLE_TITLES[title]
+
     private fun openMenuInv(player: Player, title: Component, memorize: Boolean): Inventory {
         menuInvSwap[player.uniqueId] = true
         if (memorize) {
@@ -102,6 +133,20 @@ class MenuManager(private val plugin: Diawars) {
         }
         val inv = Bukkit.createInventory(null, 54, title)
         fillBorder(inv, player)
+        // Fixed entry point in the bottom-right inner field: present in every
+        // editable menu, never part of the movable/hideable layout.
+        if (EDITABLE_TITLES.containsKey(title)) {
+            inv.setItem(EditableMenus.EDITOR_SLOT, MenuUtils.item(
+                material = Material.ITEM_FRAME,
+                name = mm("<yellow><bold>Menü anpassen</bold></yellow>"),
+                lore = listOf(
+                    mm("<gray>Verschiebe Buttons oder blende sie aus</gray>"),
+                    mm("<gray>Vorlagen ändern die Komplexität</gray>"),
+                    mm(""),
+                    mm("<yellow>Klicken zum Bearbeiten</yellow>"),
+                ),
+            ))
+        }
         player.openInventory(inv)
         return inv
     }
@@ -129,6 +174,7 @@ class MenuManager(private val plugin: Diawars) {
         position.remove(playerId)
         history.remove(playerId)
         menuInvSwap.remove(playerId)
+        plugin.menu.menuEditor.clear(playerId)
     }
 
     fun navigate(player: Player, slot: Int) {

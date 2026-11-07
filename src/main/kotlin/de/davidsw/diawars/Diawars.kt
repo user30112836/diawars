@@ -73,6 +73,7 @@ import de.davidsw.diawars.menu.EventConfigMenu
 import de.davidsw.diawars.menu.EventMenu
 import de.davidsw.diawars.menu.ImageMenu
 import de.davidsw.diawars.menu.MainMenu
+import de.davidsw.diawars.menu.MenuEditorMenu
 import de.davidsw.diawars.menu.ScoreboardMenu
 import de.davidsw.diawars.menu.SettingsMenu
 import de.davidsw.diawars.menu.TogglesMenu
@@ -88,6 +89,7 @@ import de.davidsw.diawars.stores.EventStore
 import de.davidsw.diawars.stores.ImageBanStore
 import de.davidsw.diawars.stores.ImageLimitStore
 import de.davidsw.diawars.stores.ImageMapStore
+import de.davidsw.diawars.stores.MenuLayoutStore
 import de.davidsw.diawars.stores.MessageStore
 import de.davidsw.diawars.stores.ModRequestStore
 import de.davidsw.diawars.stores.NightVisionStore
@@ -118,6 +120,7 @@ data class Menu(
     var vaultMenu: VaultMenu,
     var vaultListMenu: VaultListMenu,
     var imageMenu: ImageMenu,
+    var menuEditor: MenuEditorMenu,
 )
 
 class Store(
@@ -146,6 +149,7 @@ class Store(
     val reportShotStore: ReportShotStore,
     val diamondLogStore: DiamondLogStore,
     val modRequestStore: ModRequestStore,
+    val menuLayoutStore: MenuLayoutStore,
 ) {
     // reportShotStore is missing here on purpose: screenshots are written inline
     // on upload (custody write), so there is nothing to flush periodically.
@@ -155,7 +159,7 @@ class Store(
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore,
+        modRequestStore, diamondLogStore, menuLayoutStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -229,6 +233,7 @@ class Diawars : JavaPlugin() {
             reportShotStore = ReportShotStore(this),
             diamondLogStore = DiamondLogStore(this),
             modRequestStore = ModRequestStore(this),
+            menuLayoutStore = MenuLayoutStore(this),
         )
 
         teamManager = TeamManager(this)
@@ -273,6 +278,7 @@ class Diawars : JavaPlugin() {
             vaultMenu = VaultMenu(this),
             vaultListMenu = VaultListMenu(this),
             imageMenu = ImageMenu(this),
+            menuEditor = MenuEditorMenu(this),
         )
 
         startStoreFlushTask()

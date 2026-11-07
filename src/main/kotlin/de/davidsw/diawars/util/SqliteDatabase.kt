@@ -344,6 +344,16 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v7: per-player editable menu layouts (button positions, hidden buttons, preset).
+        listOf(
+            """
+            CREATE TABLE menu_layouts (
+                player TEXT PRIMARY KEY,
+                preset TEXT NOT NULL,
+                data   TEXT NOT NULL
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {

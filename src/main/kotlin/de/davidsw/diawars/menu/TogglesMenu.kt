@@ -9,16 +9,27 @@ import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.ItemStack
 
 class TogglesMenu(private val plugin: Diawars) {
     companion object {
-        private const val SLOT_PVP_TOGGLE   = 19
-        private const val SLOT_SELF_KILL    = 21
-        private const val SLOT_NIGHT_VISION = 23
-        private const val SLOT_INV          = 25
+        const val BUTTON_PVP = "pvp"
+        const val BUTTON_SELF_KILL = "selfkill"
+        const val BUTTON_NIGHT_VISION = "nightvision"
+        const val BUTTON_INVENTORY = "inventory"
+    }
+
+    private fun layout(player: Player): MenuLayout =
+        plugin.store.menuLayoutStore.getLayout(player.uniqueId, EditableMenus.TOGGLES)
+
+    private fun place(inv: Inventory, layout: MenuLayout, buttonId: String, stack: ItemStack) {
+        layout.slotOf(buttonId)?.let { inv.setItem(it, stack) }
     }
 
     fun populateTogglesMenu(inv: Inventory, player: Player) {
+        EditableMenus.contentSlots.forEach { inv.setItem(it, null) }
+        val layout = layout(player)
+
         val pvpEnabled = plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId)
         val hasPending = plugin.store.pvpStatusStore.hasPendingToggle(player.uniqueId)
 
@@ -27,7 +38,7 @@ class TogglesMenu(private val plugin: Diawars) {
             // hasPending implies a cached destination; default to true so a raced
             // cache miss can never abort the whole menu render mid-way (?: return).
             val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
-            inv.setItem(SLOT_PVP_TOGGLE, item(
+            place(inv, layout, BUTTON_PVP, item(
                 material = Material.BARRIER,
                 name = mm(if (destination) "<yellow><bold>PvP Aktivierung abbrechen</bold></yellow>" else "<yellow><bold>PvP Aktivierung</bold></yellow>"),
                 lore = formatPvPToggleCancelLore(player),
@@ -36,7 +47,7 @@ class TogglesMenu(private val plugin: Diawars) {
         } else {
             if (!plugin.pvpManager.isInFight(player.uniqueId)) {
                 val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
-                inv.setItem(SLOT_PVP_TOGGLE, item(
+                place(inv, layout, BUTTON_PVP, item(
                     material = if (pvpEnabled) Material.RED_WOOL else Material.GREEN_WOOL,
                     name = mm(if (pvpEnabled) "<red><bold>PvP deaktivieren</bold></red>" else "<green><bold>PvP aktivieren</bold></green>"),
                     lore = listOf(
@@ -49,7 +60,7 @@ class TogglesMenu(private val plugin: Diawars) {
             } else {
                 // Render a disabled slot while in combat instead of leaving the
                 // previous (now misleading) toggle item in place.
-                inv.setItem(SLOT_PVP_TOGGLE, item(
+                place(inv, layout, BUTTON_PVP, item(
                     material = Material.BARRIER,
                     name = mm("<gray><bold>PvP</bold></gray>"),
                     lore = listOf(
@@ -63,7 +74,7 @@ class TogglesMenu(private val plugin: Diawars) {
         // Self-kill
         val inFight = plugin.pvpManager.isInFight(player.uniqueId)
         if (inFight) {
-            inv.setItem(SLOT_SELF_KILL, item(
+            place(inv, layout, BUTTON_SELF_KILL, item(
                 material = Material.BARRIER,
                 name = mm("<gray><bold>Self-kill</bold></gray>"),
                 lore = listOf(
@@ -72,7 +83,7 @@ class TogglesMenu(private val plugin: Diawars) {
                 glow = false,
             ))
         } else {
-            inv.setItem(SLOT_SELF_KILL, item(
+            place(inv, layout, BUTTON_SELF_KILL, item(
                 material = Material.BONE,
                 name = mm("<dark_red><bold>Self-kill</bold></dark_red>"),
                 lore = listOf(
@@ -85,7 +96,7 @@ class TogglesMenu(private val plugin: Diawars) {
         // Night vision toggle
         val nvAvailable = plugin.nightVisionManager.isAvailable()
         val nvEnabled = plugin.nightVisionManager.hasEnabled(player.uniqueId)
-        inv.setItem(SLOT_NIGHT_VISION, item(
+        place(inv, layout, BUTTON_NIGHT_VISION, item(
             material = Material.ENDER_EYE,
             name = mm("<yellow><bold>Nachtsicht</bold></yellow>"),
             lore = when {
@@ -109,7 +120,7 @@ class TogglesMenu(private val plugin: Diawars) {
         // Inventory access (held shulker box / ender chest)
         val heldItem = player.inventory.itemInMainHand
         val canOpenInv = MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == Material.ENDER_CHEST
-        inv.setItem(SLOT_INV, item(
+        place(inv, layout, BUTTON_INVENTORY, item(
             material = if (canOpenInv) heldItem.type else Material.CHEST,
             name = mm(if (canOpenInv) "<yellow><bold>Inventar öffnen</bold></yellow>" else "<gray><bold>Inventar öffnen</bold></gray>"),
             lore = if (canOpenInv) listOf(
@@ -126,8 +137,8 @@ class TogglesMenu(private val plugin: Diawars) {
     }
 
     fun handleTogglesClick(player: Player, slot: Int, inv: Inventory) {
-        when (slot) {
-            SLOT_PVP_TOGGLE -> {
+        when (layout(player).visibleButtonAt(slot)) {
+            BUTTON_PVP -> {
                 val result = plugin.pvpManager.togglePvP(player.uniqueId)
                 when (result) {
                     PvPManager.ToggleResult.ALREADY_PENDING -> plugin.pvpManager.cancelToggle(player.uniqueId)
@@ -136,9 +147,9 @@ class TogglesMenu(private val plugin: Diawars) {
                 }
             }
 
-            SLOT_SELF_KILL -> if (!plugin.pvpManager.isInFight(player.uniqueId)) player.health = 0.0
+            BUTTON_SELF_KILL -> if (!plugin.pvpManager.isInFight(player.uniqueId)) player.health = 0.0
 
-            SLOT_NIGHT_VISION -> {
+            BUTTON_NIGHT_VISION -> {
                 val next = plugin.nightVisionManager.toggle(player)
                 if (next == null) {
                     player.sendMessage(mm("<red>Nachtsicht ist derzeit deaktiviert!</red>"))
@@ -150,7 +161,7 @@ class TogglesMenu(private val plugin: Diawars) {
                 populateTogglesMenu(inv, player)
             }
 
-            SLOT_INV -> {
+            BUTTON_INVENTORY -> {
                 val item = player.inventory.itemInMainHand
                 when (item.type) {
                     in MaterialSets.SHULKER_BOXES -> {

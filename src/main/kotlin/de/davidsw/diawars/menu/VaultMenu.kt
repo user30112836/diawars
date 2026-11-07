@@ -10,43 +10,51 @@ import de.davidsw.diawars.util.PlayerNameCache
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.ItemStack
 
 class VaultMenu(private val plugin: Diawars) {
     companion object {
-        private const val SLOT_VAULT_LIST   = 22
-        private const val SLOT_CLAIM        = 38
-        private const val SLOT_INVITE       = 39
-        private const val SLOT_BAN          = 40
-        private const val SLOT_STATUS       = 41
+        const val BUTTON_LIST = "list"
+        const val BUTTON_CLAIM = "claim"
+        const val BUTTON_INVITE = "invite"
+        const val BUTTON_BAN = "ban"
+        const val BUTTON_STATUS = "status"
+    }
 
-        private val ALL_SLOTS = listOf(SLOT_CLAIM, SLOT_INVITE, SLOT_BAN, SLOT_STATUS)
+    private fun layout(player: Player): MenuLayout =
+        plugin.store.menuLayoutStore.getLayout(player.uniqueId, EditableMenus.VAULT)
+
+    private fun place(inv: Inventory, layout: MenuLayout, buttonId: String, stack: ItemStack) {
+        layout.slotOf(buttonId)?.let { inv.setItem(it, stack) }
     }
 
     fun populateVaultMenu(inv: Inventory, player: Player) {
-        ALL_SLOTS.forEach { inv.setItem(it, null) }
+        EditableMenus.contentSlots.forEach { inv.setItem(it, null) }
+        val layout = layout(player)
 
         val claims = plugin.store.vaultClaimStore
         val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
         val ownClaim = claims.getClaimByOwner(player.uniqueId)
         val invitedClaims = claims.getClaimsInvitedTo(player.uniqueId)
 
-        inv.setItem(SLOT_VAULT_LIST, item(
+        place(inv, layout, BUTTON_LIST, item(
             material = Material.CHEST,
             name     = mm("<gold><bold>Vault-Liste</bold></gold>"),
             glow = false,
         ))
 
-        populateActions(inv, team, ownClaim)
-        populateStatus(inv, ownClaim, invitedClaims)
+        populateActions(inv, layout, team, ownClaim)
+        populateStatus(inv, layout, ownClaim, invitedClaims)
     }
 
     private fun populateActions(
         inv: Inventory,
+        layout: MenuLayout,
         team: Team?,
         ownClaim: VaultClaim?,
     ) {
         if (ownClaim != null) {
-            inv.setItem(SLOT_CLAIM, item(
+            place(inv, layout, BUTTON_CLAIM, item(
                 material = Material.BARRIER,
                 name = mm("<red><bold>Vault freigeben</bold></red>"),
                 lore = listOf(
@@ -57,7 +65,7 @@ class VaultMenu(private val plugin: Diawars) {
             ))
         } else {
             val canClaim = team != null
-            inv.setItem(SLOT_CLAIM, actionItem(
+            place(inv, layout, BUTTON_CLAIM, actionItem(
                 enabled = canClaim,
                 material = Material.DIAMOND_BLOCK,
                 name = "<green><bold>Vault beanspruchen</bold></green>",
@@ -70,7 +78,7 @@ class VaultMenu(private val plugin: Diawars) {
         }
 
         val canInvite = ownClaim != null
-        inv.setItem(SLOT_INVITE, actionItem(
+        place(inv, layout, BUTTON_INVITE, actionItem(
             enabled = canInvite,
             material = Material.PLAYER_HEAD,
             name = "<aqua><bold>Spieler einladen</bold></aqua>",
@@ -82,7 +90,7 @@ class VaultMenu(private val plugin: Diawars) {
         ))
 
         val canBan = ownClaim != null && ownClaim.invited.isNotEmpty()
-        inv.setItem(SLOT_BAN, actionItem(
+        place(inv, layout, BUTTON_BAN, actionItem(
             enabled = canBan,
             material = Material.IRON_BARS,
             name = "<gold><bold>Spieler entfernen</bold></gold>",
@@ -94,7 +102,12 @@ class VaultMenu(private val plugin: Diawars) {
         ))
     }
 
-    private fun populateStatus(inv: Inventory, ownClaim: VaultClaim?, invitedClaims: List<VaultClaim>) {
+    private fun populateStatus(
+        inv: Inventory,
+        layout: MenuLayout,
+        ownClaim: VaultClaim?,
+        invitedClaims: List<VaultClaim>,
+    ) {
         val diamonds = plugin.store.vaultDiamondStore
         val lore = mutableListOf<net.kyori.adventure.text.Component>()
 
@@ -123,7 +136,7 @@ class VaultMenu(private val plugin: Diawars) {
             }
         }
 
-        inv.setItem(SLOT_STATUS, item(
+        place(inv, layout, BUTTON_STATUS, item(
             material = Material.NETHER_STAR,
             name = mm("<light_purple><bold>Dein Vault-Status</bold></light_purple>"),
             lore = lore,
@@ -131,18 +144,18 @@ class VaultMenu(private val plugin: Diawars) {
     }
 
     fun handleVaultClick(player: Player, slot: Int, inv: Inventory) {
-        when (slot) {
-            SLOT_VAULT_LIST -> plugin.menuManager.openVaultListMenu(player)
+        when (layout(player).visibleButtonAt(slot)) {
+            BUTTON_LIST -> plugin.menuManager.openVaultListMenu(player)
 
-            SLOT_CLAIM -> handleClaim(player, inv)
+            BUTTON_CLAIM -> handleClaim(player, inv)
 
-            SLOT_INVITE -> {
+            BUTTON_INVITE -> {
                 val claims = plugin.store.vaultClaimStore
                 if (claims.getClaimByOwner(player.uniqueId) == null) return
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_INVITE)
             }
 
-            SLOT_BAN -> {
+            BUTTON_BAN -> {
                 val claims = plugin.store.vaultClaimStore
                 val claim = claims.getClaimByOwner(player.uniqueId) ?: return
                 if (claim.invited.isEmpty()) return

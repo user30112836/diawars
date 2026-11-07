@@ -7,16 +7,27 @@ import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.ItemStack
 
 class SettingsMenu(private val plugin: Diawars) {
     companion object {
-        private const val SLOT_BORDER     = 21
-        private const val SLOT_SCOREBOARD = 23
+        const val BUTTON_BORDER = "border"
+        const val BUTTON_SCOREBOARD = "scoreboard"
+    }
+
+    private fun layout(player: Player): MenuLayout =
+        plugin.store.menuLayoutStore.getLayout(player.uniqueId, EditableMenus.SETTINGS)
+
+    private fun place(inv: Inventory, layout: MenuLayout, buttonId: String, stack: ItemStack) {
+        layout.slotOf(buttonId)?.let { inv.setItem(it, stack) }
     }
 
     fun populateSettingsMenu(inv: Inventory, player: Player) {
+        EditableMenus.contentSlots.forEach { inv.setItem(it, null) }
+        val layout = layout(player)
+
         val borderPref = plugin.store.borderPreferencesStore.getPreference(player.uniqueId)
-        inv.setItem(SLOT_BORDER, item(
+        place(inv, layout, BUTTON_BORDER, item(
             material = Material.END_ROD,
             name = mm("<aqua><bold>Border-Einstellungen</bold></aqua>"),
             lore = listOf(
@@ -31,7 +42,7 @@ class SettingsMenu(private val plugin: Diawars) {
         ))
 
         val scoreboardPref = plugin.store.scoreboardPreferencesStore.getPreference(player.uniqueId)
-        inv.setItem(SLOT_SCOREBOARD, item(
+        place(inv, layout, BUTTON_SCOREBOARD, item(
             material = Material.OAK_SIGN,
             name = mm("<aqua><bold>Sidebar-Einstellungen</bold></aqua>"),
             lore = listOf(
@@ -45,9 +56,9 @@ class SettingsMenu(private val plugin: Diawars) {
     }
 
     fun handleSettingsClick(player: Player, slot: Int) {
-        when (slot) {
-            SLOT_BORDER -> plugin.menuManager.openBorderMenu(player)
-            SLOT_SCOREBOARD -> plugin.menuManager.openScoreboardMenu(player)
+        when (layout(player).visibleButtonAt(slot)) {
+            BUTTON_BORDER -> plugin.menuManager.openBorderMenu(player)
+            BUTTON_SCOREBOARD -> plugin.menuManager.openScoreboardMenu(player)
         }
     }
 

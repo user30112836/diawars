@@ -9,25 +9,36 @@ import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.ItemStack
 
 class MainMenu(private val plugin: Diawars) {
     companion object {
-        private const val SLOT_IMAGE      = 20
-        private const val SLOT_EVENTS     = 22
-        private const val SLOT_LOBBY      = 24
-        private const val SLOT_SETTINGS   = 29
-        private const val SLOT_VAULT      = 31
-        private const val SLOT_TOGGLES    = 33
-        private const val SLOT_REPORT     = 38
-        private const val SLOT_BUG_REPORT = 40
-        private const val SLOT_MODS       = 42
+        const val BUTTON_IMAGES = "images"
+        const val BUTTON_EVENTS = "events"
+        const val BUTTON_LOBBY = "lobby"
+        const val BUTTON_SETTINGS = "settings"
+        const val BUTTON_VAULT = "vault"
+        const val BUTTON_TOGGLES = "toggles"
+        const val BUTTON_REPORT = "report"
+        const val BUTTON_BUG_REPORT = "bug"
+        const val BUTTON_MODS = "mods"
+    }
+
+    private fun layout(player: Player): MenuLayout =
+        plugin.store.menuLayoutStore.getLayout(player.uniqueId, EditableMenus.MAIN)
+
+    private fun place(inv: Inventory, layout: MenuLayout, buttonId: String, stack: ItemStack) {
+        layout.slotOf(buttonId)?.let { inv.setItem(it, stack) }
     }
 
     fun populateMainMenu(inv: Inventory, player: Player) {
+        EditableMenus.contentSlots.forEach { inv.setItem(it, null) }
+        val layout = layout(player)
+
         // Images (disabled on Bedrock: no client mod for uploads; disabled
         // while banned: uploads and the menu are locked)
         if (BedrockUtil.isBedrock(player)) {
-            inv.setItem(SLOT_IMAGE, item(
+            place(inv, layout, BUTTON_IMAGES, item(
                 material = Material.BARRIER,
                 name = mm("<gray><bold>Bilder</bold></gray>"),
                 lore = listOf(
@@ -36,7 +47,7 @@ class MainMenu(private val plugin: Diawars) {
                 glow = false,
             ))
         } else if (plugin.imageManager.isBanned(player.uniqueId)) {
-            inv.setItem(SLOT_IMAGE, item(
+            place(inv, layout, BUTTON_IMAGES, item(
                 material = Material.BARRIER,
                 name = mm("<red><bold>Bilder</bold></red>"),
                 lore = listOf(
@@ -48,7 +59,7 @@ class MainMenu(private val plugin: Diawars) {
         } else {
             val imageCount = plugin.imageManager.getImageCount(player.uniqueId)
             val imageLimit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
-            inv.setItem(SLOT_IMAGE, item(
+            place(inv, layout, BUTTON_IMAGES, item(
                 material = Material.FILLED_MAP,
                 name = mm("<white><bold>Bilder</bold></white>"),
                 lore = listOf(
@@ -70,7 +81,7 @@ class MainMenu(private val plugin: Diawars) {
             EventManager.SessionMode.PLAY -> "<green>Nimmst an einem Event teil</green>"
             null -> "<gray>Kein aktives Event</gray>"
         }
-        inv.setItem(SLOT_EVENTS, item(
+        place(inv, layout, BUTTON_EVENTS, item(
             material = Material.BEACON,
             name = mm("<gold><bold>Events</bold></gold>"),
             lore = listOf(
@@ -84,7 +95,7 @@ class MainMenu(private val plugin: Diawars) {
         // Lobby toggle
         val inEventSession = plugin.eventManager.getSession(player.uniqueId) != null
         val inLobby = plugin.lobbyManager.isInLobby(player.uniqueId)
-        inv.setItem(SLOT_LOBBY, item(
+        place(inv, layout, BUTTON_LOBBY, item(
             material = when {
                 inEventSession -> Material.BARRIER
                 inLobby -> Material.RED_BED
@@ -107,7 +118,7 @@ class MainMenu(private val plugin: Diawars) {
         ))
 
         // Settings
-        inv.setItem(SLOT_SETTINGS, item(
+        place(inv, layout, BUTTON_SETTINGS, item(
             material = Material.COMPARATOR,
             name = mm("<green><bold>Einstellungen</bold></green>"),
             lore = listOf(
@@ -136,7 +147,7 @@ class MainMenu(private val plugin: Diawars) {
                 mm("<yellow>Klicken zum Öffnen</yellow>"),
             )
         }
-        inv.setItem(SLOT_VAULT, item(
+        place(inv, layout, BUTTON_VAULT, item(
             material = Material.VAULT,
             name = mm("<gold><bold>Vault-Verwaltung</bold></gold>"),
             lore = vaultLore,
@@ -144,7 +155,7 @@ class MainMenu(private val plugin: Diawars) {
         ))
 
         // Toggles
-        inv.setItem(SLOT_TOGGLES, item(
+        place(inv, layout, BUTTON_TOGGLES, item(
             material = Material.LEVER,
             name = mm("<yellow><bold>Trigger/Toggles</bold></yellow>"),
             lore = listOf(
@@ -157,7 +168,7 @@ class MainMenu(private val plugin: Diawars) {
         ))
 
         // Report
-        inv.setItem(SLOT_REPORT, item(
+        place(inv, layout, BUTTON_REPORT, item(
             material = Material.COMPASS,
             name = mm("<gold><bold>Melden</bold></gold>"),
             lore = listOf(
@@ -170,7 +181,7 @@ class MainMenu(private val plugin: Diawars) {
         ))
 
         // Bug report
-        inv.setItem(SLOT_BUG_REPORT, item(
+        place(inv, layout, BUTTON_BUG_REPORT, item(
             material = Material.WRITABLE_BOOK,
             name = mm("<yellow><bold>Bug melden</bold></yellow>"),
             lore = listOf(
@@ -184,7 +195,7 @@ class MainMenu(private val plugin: Diawars) {
         // Mod whitelist (disabled on Bedrock: no client mod for the dialog
         // and its requests)
         if (BedrockUtil.isBedrock(player)) {
-            inv.setItem(SLOT_MODS, item(
+            place(inv, layout, BUTTON_MODS, item(
                 material = Material.BARRIER,
                 name = mm("<gray><bold>Erlaubte Mods</bold></gray>"),
                 lore = listOf(
@@ -193,7 +204,7 @@ class MainMenu(private val plugin: Diawars) {
                 glow = false,
             ))
         } else {
-            inv.setItem(SLOT_MODS, item(
+            place(inv, layout, BUTTON_MODS, item(
                 material = Material.SPYGLASS,
                 name = mm("<aqua><bold>Erlaubte Mods</bold></aqua>"),
                 lore = listOf(
@@ -213,8 +224,8 @@ class MainMenu(private val plugin: Diawars) {
     private fun pluralMods(count: Int): String = "$count Mod${if (count == 1) "" else "s"}"
 
     fun handleMainClick(player: Player, slot: Int) {
-        when (slot) {
-            SLOT_IMAGE -> {
+        when (layout(player).visibleButtonAt(slot)) {
+            BUTTON_IMAGES -> {
                 // Disabled button (Bedrock or banned): the lore explains why,
                 // just close instead of opening the image menu.
                 if (BedrockUtil.isBedrock(player) || plugin.imageManager.isBanned(player.uniqueId)) {
@@ -224,9 +235,9 @@ class MainMenu(private val plugin: Diawars) {
                 }
             }
 
-            SLOT_EVENTS -> plugin.menuManager.openEventMenu(player)
+            BUTTON_EVENTS -> plugin.menuManager.openEventMenu(player)
 
-            SLOT_LOBBY -> {
+            BUTTON_LOBBY -> {
                 if (plugin.eventManager.getSession(player.uniqueId) != null) return
 
                 if (plugin.lobbyManager.isInLobby(player.uniqueId)) {
@@ -253,17 +264,17 @@ class MainMenu(private val plugin: Diawars) {
                 }
             }
 
-            SLOT_SETTINGS -> plugin.menuManager.openSettingsMenu(player)
+            BUTTON_SETTINGS -> plugin.menuManager.openSettingsMenu(player)
 
-            SLOT_VAULT -> plugin.menuManager.openVaultMenu(player)
+            BUTTON_VAULT -> plugin.menuManager.openVaultMenu(player)
 
-            SLOT_TOGGLES -> plugin.menuManager.openTogglesMenu(player)
+            BUTTON_TOGGLES -> plugin.menuManager.openTogglesMenu(player)
 
-            SLOT_REPORT -> plugin.reportManager.openDialog(player)
+            BUTTON_REPORT -> plugin.reportManager.openDialog(player)
 
-            SLOT_BUG_REPORT -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            BUTTON_BUG_REPORT -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
 
-            SLOT_MODS -> {
+            BUTTON_MODS -> {
                 // Disabled button (Bedrock): the lore explains why, just close.
                 if (BedrockUtil.isBedrock(player)) {
                     player.closeInventory()

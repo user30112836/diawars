@@ -2,6 +2,7 @@ package de.davidsw.diawars.listeners
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.managers.MenuManager
+import de.davidsw.diawars.menu.EditableMenus
 import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -43,6 +44,9 @@ class MenuListener(private val plugin: Diawars): Listener {
         MenuManager.TITLE_IMAGE to { event, player, slot ->
             plugin.menu.imageMenu.handleImageClick(player, slot, event.inventory)
         },
+        MenuManager.TITLE_MENU_EDITOR to { event, player, slot ->
+            plugin.menu.menuEditor.handleClick(player, slot, event.inventory)
+        },
     )
 
     private val managedMenus: Set<Component> = clickHandlers.keys
@@ -58,9 +62,21 @@ class MenuListener(private val plugin: Diawars): Listener {
 
         val player = event.whoClicked as Player
 
-        if (slot in 48..50) {
+        // Editor navigation buttons live in the same bottom row as back/close/
+        // next, so the editor handles its own control slots.
+        val inEditor = event.view.title() == MenuManager.TITLE_MENU_EDITOR
+        if (!inEditor && slot in 48..50) {
             plugin.menuManager.navigate(player, slot)
             return
+        }
+
+        // Fixed "Menü anpassen" button: opens the layout editor for the current menu.
+        if (slot == EditableMenus.EDITOR_SLOT) {
+            val menuId = plugin.menuManager.editableMenuId(event.view.title())
+            if (menuId != null) {
+                plugin.menuManager.openMenuEditor(player, menuId)
+                return
+            }
         }
 
         handler(event, player, slot)
@@ -73,6 +89,9 @@ class MenuListener(private val plugin: Diawars): Listener {
         val player = event.player as Player
         plugin.menuManager.stopUpdater(player)
         plugin.menuManager.emptyHistory(player)
+        if (event.view.title() == MenuManager.TITLE_MENU_EDITOR) {
+            plugin.menu.menuEditor.clear(player.uniqueId)
+        }
     }
 
     @EventHandler
@@ -81,6 +100,7 @@ class MenuListener(private val plugin: Diawars): Listener {
         // drop all per-player view state so neither tasks nor caches leak.
         val playerId = event.player.uniqueId
         plugin.menuManager.cleanupPlayer(playerId)
+        plugin.menu.menuEditor.clear(playerId)
         plugin.menu.vaultListMenu.clearCache(playerId)
         plugin.menu.eventMenu.clearCache(playerId)
         plugin.menu.imageMenu.clearCache(playerId)
