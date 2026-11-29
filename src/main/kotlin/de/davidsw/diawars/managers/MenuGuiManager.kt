@@ -417,6 +417,7 @@ class MenuGuiManager(private val plugin: Diawars) {
                 EventManager.SessionMode.PLAY -> "Du nimmst an einem Event teil"
                 null -> "Kein aktives Event"
             })
+            addProperty("cancelArmed", isCancelArmed(player.uniqueId))
             add("building", JsonArray().apply { buildingEvents.forEach { add(eventObj(it)) } })
             add("submitted", JsonArray().apply { submittedEvents.forEach { add(eventObj(it)) } })
             add("active", JsonArray().apply { active.forEach { add(eventObj(it)) } })
