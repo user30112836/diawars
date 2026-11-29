@@ -427,6 +427,26 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             "CREATE INDEX IF NOT EXISTS playtime_segments_login ON playtime_segments(player, login_at)",
             "DROP TABLE IF EXISTS playtime_sessions",
         ),
+        // v10: differentiate building vs. playing playtime and support per-world stats.
+        listOf(
+            "ALTER TABLE playtime_segments ADD COLUMN mode TEXT NOT NULL DEFAULT 'PLAYING'",
+            """
+            CREATE TABLE playtime_totals_new (
+                player   TEXT NOT NULL,
+                category TEXT NOT NULL,
+                mode     TEXT NOT NULL,
+                total_ms INTEGER NOT NULL,
+                PRIMARY KEY (player, category, mode)
+            )
+            """.trimIndent(),
+            """
+            INSERT INTO playtime_totals_new (player, category, mode, total_ms)
+            SELECT player, category, 'PLAYING', total_ms FROM playtime_totals
+            """.trimIndent(),
+            "DROP TABLE playtime_totals",
+            "ALTER TABLE playtime_totals_new RENAME TO playtime_totals",
+            "CREATE INDEX IF NOT EXISTS playtime_segments_mode ON playtime_segments(mode)",
+        ),
     )
 
     fun open() {

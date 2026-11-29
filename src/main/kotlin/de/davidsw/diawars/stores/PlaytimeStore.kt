@@ -15,6 +15,15 @@ enum class PlaytimeCategory(val label: String) {
     }
 }
 
+enum class PlaytimeMode(val label: String) {
+    BUILDING("Bauen"),
+    PLAYING("Spielen");
+
+    companion object {
+        fun of(raw: String?): PlaytimeMode? = entries.firstOrNull { it.name == raw }
+    }
+}
+
 data class PlaytimeLogin(
     val player: UUID,
     val startedAt: Long,
@@ -26,6 +35,7 @@ data class PlaytimeSegment(
     val player: UUID,
     val loginAt: Long,
     val category: PlaytimeCategory,
+    val mode: PlaytimeMode,
     val world: String,
     val startedAt: Long,
     val endedAt: Long,
@@ -40,12 +50,20 @@ data class PlaytimeTopEntry(
     val detail: String? = null,
 )
 
+data class PlaytimeWorldTotal(
+    val world: String,
+    val category: PlaytimeCategory,
+    val mode: PlaytimeMode,
+    val totalMs: Long,
+)
+
 class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     private class PendingLogin(val player: UUID, val startedAt: Long, val endedAt: Long, val durationMs: Long)
     private class PendingSegment(
         val player: UUID,
         val loginAt: Long,
         val category: PlaytimeCategory,
+        val mode: PlaytimeMode,
         val world: String,
         val startedAt: Long,
         val endedAt: Long,
@@ -64,30 +82,44 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     }
 
     private class EnumMapTotal {
-        val byCategory: MutableMap<PlaytimeCategory, Long> = enumValuesMap()
-
-        companion object {
-            fun enumValuesMap(): MutableMap<PlaytimeCategory, Long> =
-                PlaytimeCategory.entries.associateWithTo(mutableMapOf()) { 0L }
-        }
+        val byCategoryAndMode: MutableMap<PlaytimeCategory, MutableMap<PlaytimeMode, Long>> =
+            PlaytimeCategory.entries.associateWithTo(mutableMapOf()) {
+                PlaytimeMode.entries.associateWithTo(mutableMapOf()) { 0L }
+            }
     }
 
-    private fun totalsFor(player: UUID): MutableMap<PlaytimeCategory, Long> =
-        totals.getOrPut(player) { EnumMapTotal() }.byCategory
+    private fun totalsFor(player: UUID): MutableMap<PlaytimeCategory, MutableMap<PlaytimeMode, Long>> =
+        totals.getOrPut(player) { EnumMapTotal() }.byCategoryAndMode
 
-    fun getTotalMs(player: UUID): Long = totals[player]?.byCategory?.values?.sum() ?: 0L
+    fun getTotalMs(player: UUID): Long =
+        totals[player]?.byCategoryAndMode?.values?.sumOf { byMode -> byMode.values.sum() } ?: 0L
 
     fun getTotalMs(player: UUID, category: PlaytimeCategory): Long =
-        totals[player]?.byCategory?.get(category) ?: 0L
+        totals[player]?.byCategoryAndMode?.get(category)?.values?.sum() ?: 0L
+
+    fun getTotalMs(player: UUID, category: PlaytimeCategory, mode: PlaytimeMode): Long =
+        totals[player]?.byCategoryAndMode?.get(category)?.get(mode) ?: 0L
+
+    fun getTotalMs(player: UUID, mode: PlaytimeMode): Long =
+        totals[player]?.byCategoryAndMode?.values?.sumOf { it[mode] ?: 0L } ?: 0L
 
     fun getTotals(player: UUID): Map<PlaytimeCategory, Long> =
         PlaytimeCategory.entries.associateWith { getTotalMs(player, it) }
 
-    /** Adds [deltaMs] to the player's category total and marks it dirty. */
-    fun addDuration(player: UUID, category: PlaytimeCategory, deltaMs: Long) {
+    fun getTotalsByMode(player: UUID): Map<PlaytimeMode, Long> =
+        PlaytimeMode.entries.associateWith { getTotalMs(player, it) }
+
+    fun getTotalsDetailed(player: UUID): Map<PlaytimeCategory, Map<PlaytimeMode, Long>> =
+        PlaytimeCategory.entries.associateWith { cat ->
+            PlaytimeMode.entries.associateWith { mode -> getTotalMs(player, cat, mode) }
+        }
+
+    /** Adds [deltaMs] to the player's category/mode total and marks it dirty. */
+    fun addDuration(player: UUID, category: PlaytimeCategory, mode: PlaytimeMode, deltaMs: Long) {
         if (deltaMs <= 0L) return
         val byCategory = totalsFor(player)
-        byCategory[category] = (byCategory[category] ?: 0L) + deltaMs
+        val byMode = byCategory.getOrPut(category) { PlaytimeMode.entries.associateWithTo(mutableMapOf()) { 0L } }
+        byMode[mode] = (byMode[mode] ?: 0L) + deltaMs
         dirtyTotals.touch(player)
         markDirty()
     }
@@ -104,6 +136,7 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
         player: UUID,
         loginAt: Long,
         category: PlaytimeCategory,
+        mode: PlaytimeMode,
         world: String,
         startedAt: Long,
         endedAt: Long,
@@ -111,7 +144,7 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     ) {
         if (durationMs < 0L) return
         synchronized(pendingSegments) {
-            pendingSegments.addLast(PendingSegment(player, loginAt, category, world, startedAt, endedAt, durationMs))
+            pendingSegments.addLast(PendingSegment(player, loginAt, category, mode, world, startedAt, endedAt, durationMs))
         }
         markDirty()
     }
@@ -178,6 +211,71 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     }
 
     fun getLastLogin(player: UUID): PlaytimeLogin? = getRecentLogins(player, 1).firstOrNull()
+
+    fun getSegmentsForLogin(player: UUID, loginAt: Long): List<PlaytimeSegment> {
+        return try {
+            db.read { connection ->
+                connection.prepareStatement(
+                    "SELECT player, login_at, category, mode, world, started_at, ended_at, duration_ms " +
+                        "FROM playtime_segments WHERE player = ? AND login_at = ? ORDER BY started_at ASC",
+                ).use { statement ->
+                    statement.setString(1, player.toString())
+                    statement.setLong(2, loginAt)
+                    statement.executeQuery().use { rs ->
+                        val out = mutableListOf<PlaytimeSegment>()
+                        while (rs.next()) {
+                            val category = PlaytimeCategory.of(rs.getString("category")) ?: continue
+                            val mode = PlaytimeMode.of(rs.getString("mode")) ?: PlaytimeMode.PLAYING
+                            out += PlaytimeSegment(
+                                player = UUID.fromString(rs.getString("player")),
+                                loginAt = rs.getLong("login_at"),
+                                category = category,
+                                mode = mode,
+                                world = rs.getString("world"),
+                                startedAt = rs.getLong("started_at"),
+                                endedAt = rs.getLong("ended_at"),
+                                durationMs = rs.getLong("duration_ms"),
+                            )
+                        }
+                        out
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            plugin.logger.severe("Could not read playtime segments for $player/$loginAt: ${e.message}")
+            emptyList()
+        }
+    }
+
+    fun getWorldTotals(player: UUID): List<PlaytimeWorldTotal> {
+        return try {
+            db.read { connection ->
+                connection.prepareStatement(
+                    "SELECT world, category, mode, SUM(duration_ms) AS total_ms FROM playtime_segments " +
+                        "WHERE player = ? GROUP BY world, category, mode ORDER BY total_ms DESC",
+                ).use { statement ->
+                    statement.setString(1, player.toString())
+                    statement.executeQuery().use { rs ->
+                        val out = mutableListOf<PlaytimeWorldTotal>()
+                        while (rs.next()) {
+                            val category = PlaytimeCategory.of(rs.getString("category")) ?: continue
+                            val mode = PlaytimeMode.of(rs.getString("mode")) ?: PlaytimeMode.PLAYING
+                            out += PlaytimeWorldTotal(
+                                world = rs.getString("world"),
+                                category = category,
+                                mode = mode,
+                                totalMs = rs.getLong("total_ms"),
+                            )
+                        }
+                        out
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            plugin.logger.severe("Could not read playtime world totals for $player: ${e.message}")
+            emptyList()
+        }
+    }
 
     fun getOnlineSamples(sinceMillis: Long, limit: Int = 500): List<PlaytimeOnlineSample> {
         val cap = limit.coerceIn(1, 5000)
@@ -294,12 +392,15 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     override fun loadFrom(connection: Connection) {
         totals.clear()
         connection.createStatement().use { statement ->
-            statement.executeQuery("SELECT player, category, total_ms FROM playtime_totals").use { rs ->
+            statement.executeQuery("SELECT player, category, mode, total_ms FROM playtime_totals").use { rs ->
                 while (rs.next()) {
                     try {
                         val player = UUID.fromString(rs.getString("player"))
                         val category = PlaytimeCategory.of(rs.getString("category")) ?: continue
-                        totalsFor(player)[category] = rs.getLong("total_ms").coerceAtLeast(0L)
+                        val mode = PlaytimeMode.of(rs.getString("mode")) ?: PlaytimeMode.PLAYING
+                        totalsFor(player)
+                            .getOrPut(category) { PlaytimeMode.entries.associateWithTo(mutableMapOf()) { 0L } }[mode] =
+                            rs.getLong("total_ms").coerceAtLeast(0L)
                     } catch (e: Exception) {
                         plugin.logger.warning("Could not load playtime total for ${rs.getString("player")}: ${e.message}")
                     }
@@ -311,23 +412,25 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
 
     override fun writeTo(ops: MutableList<SqlOp>) {
         for (player in dirtyTotals.drain()) {
-            val byCategory = totals[player]?.byCategory
+            val byCategory = totals[player]?.byCategoryAndMode
             if (byCategory == null) {
                 ops += SqlOp("DELETE FROM playtime_totals WHERE player = ?", listOf(player))
                 continue
             }
-            for ((category, totalMs) in byCategory) {
-                if (totalMs <= 0L) {
-                    ops += SqlOp(
-                        "DELETE FROM playtime_totals WHERE player = ? AND category = ?",
-                        listOf(player, category.name),
-                    )
-                } else {
-                    ops += SqlOp(
-                        "INSERT INTO playtime_totals (player, category, total_ms) VALUES (?, ?, ?) " +
-                            "ON CONFLICT(player, category) DO UPDATE SET total_ms = excluded.total_ms",
-                        listOf(player, category.name, totalMs),
-                    )
+            for ((category, byMode) in byCategory) {
+                for ((mode, totalMs) in byMode) {
+                    if (totalMs <= 0L) {
+                        ops += SqlOp(
+                            "DELETE FROM playtime_totals WHERE player = ? AND category = ? AND mode = ?",
+                            listOf(player, category.name, mode.name),
+                        )
+                    } else {
+                        ops += SqlOp(
+                            "INSERT INTO playtime_totals (player, category, mode, total_ms) VALUES (?, ?, ?, ?) " +
+                                "ON CONFLICT(player, category, mode) DO UPDATE SET total_ms = excluded.total_ms",
+                            listOf(player, category.name, mode.name, totalMs),
+                        )
+                    }
                 }
             }
         }
@@ -343,12 +446,13 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
         val drainedSegments = synchronized(pendingSegments) { pendingSegments.toList().also { pendingSegments.clear() } }
         for (segment in drainedSegments) {
             ops += SqlOp(
-                "INSERT INTO playtime_segments (player, login_at, category, world, started_at, ended_at, duration_ms) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO playtime_segments (player, login_at, category, mode, world, started_at, ended_at, duration_ms) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 listOf(
                     segment.player,
                     segment.loginAt,
                     segment.category.name,
+                    segment.mode.name,
                     segment.world,
                     segment.startedAt,
                     segment.endedAt,

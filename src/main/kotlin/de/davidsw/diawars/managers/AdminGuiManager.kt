@@ -470,42 +470,10 @@ class AdminGuiManager(private val plugin: Diawars) {
             ?: return JsonObject().apply { addProperty("error", "Dieser Spieler ist unbekannt!") }
         val name = target.name ?: raw
         val uuid = target.uniqueId
-        val now = System.currentTimeMillis()
-        val totals = plugin.playtimeManager.getLiveTotals(uuid, now)
-        val current = plugin.playtimeManager.getCurrentLoginDuration(uuid, now)
-        val last = plugin.store.playtimeStore.getLastLogin(uuid)
-        val longest = plugin.store.playtimeStore.getLongestLogin(uuid)
-        val liveLongest = maxOf(longest?.durationMs ?: 0L, current ?: 0L)
-
-        return JsonObject().apply {
-            addProperty("mode", "player")
-            addProperty("name", name)
-            addProperty("uuid", uuid.toString())
-            addProperty("totalMs", totals.values.sum())
-            add("categories", JsonObject().apply {
-                de.davidsw.diawars.stores.PlaytimeCategory.entries.forEach { cat ->
-                    addProperty(cat.name, totals[cat] ?: 0L)
-                }
-            })
-            if (current != null) addProperty("currentMs", current) else add("currentMs", null)
-            addProperty("longestMs", liveLongest)
-            plugin.playtimeManager.getActiveWorld(uuid)?.let { addProperty("currentWorld", it) }
-            plugin.playtimeManager.getActiveCategory(uuid)?.let { addProperty("currentCategory", it.name) }
-            if (last != null) {
-                add("last", JsonObject().apply {
-                    addProperty("startedAt", last.startedAt)
-                    addProperty("durationMs", last.durationMs)
-                })
-            }
-            val recent = JsonArray()
-            plugin.store.playtimeStore.getRecentLogins(uuid, 5).forEach { login ->
-                recent.add(JsonObject().apply {
-                    addProperty("startedAt", login.startedAt)
-                    addProperty("durationMs", login.durationMs)
-                })
-            }
-            add("recent", recent)
-        }
+        val stats = plugin.playtimeManager.buildStatsJson(uuid, name)
+        stats.addProperty("mode", "player")
+        stats.addProperty("uuid", uuid.toString())
+        return stats
     }
 
     private fun buildPlaytimeTop(kind: String, limit: Int): JsonObject {

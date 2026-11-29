@@ -6,6 +6,7 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.PlaytimeCategory
 import de.davidsw.diawars.stores.PlaytimeLogin
+import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.PlaytimeOnlineSample
 import de.davidsw.diawars.stores.PlaytimeTopEntry
 import de.davidsw.diawars.util.BedrockUtil
@@ -27,6 +28,7 @@ class PlaytimeManager(private val plugin: Diawars) {
     private data class ActiveSession(
         val loginAt: Long,
         var segmentCategory: PlaytimeCategory,
+        var segmentMode: PlaytimeMode,
         var segmentWorld: String,
         var segmentStartedAt: Long,
         var lastAccumulatedAt: Long,
@@ -62,7 +64,22 @@ class PlaytimeManager(private val plugin: Diawars) {
     private fun tick() {
         val now = System.currentTimeMillis()
         for (uuid in active.keys.toList()) {
-            accumulate(uuid, now)
+            val session = active[uuid] ?: continue
+            accumulate(uuid, now, session)
+            val player = plugin.server.getPlayer(uuid)
+            if (player != null) {
+                val newCategory = categoryFor(player.world.name)
+                val newMode = modeFor(player.world.name)
+                val newWorld = player.world.name
+                if (newCategory != session.segmentCategory || newMode != session.segmentMode || newWorld != session.segmentWorld) {
+                    queueSegment(uuid, session, now)
+                    session.segmentCategory = newCategory
+                    session.segmentMode = newMode
+                    session.segmentWorld = newWorld
+                    session.segmentStartedAt = now
+                    // lastAccumulatedAt already set by accumulate()
+                }
+            }
         }
         store.queueSample(now, plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp })
     }
@@ -79,11 +96,24 @@ class PlaytimeManager(private val plugin: Diawars) {
         val session = active[player.uniqueId] ?: return
         val now = System.currentTimeMillis()
         val newCategory = categoryFor(player.world.name)
+        val newMode = modeFor(player.world.name)
         val newWorld = player.world.name
-        if (newCategory == session.segmentCategory && newWorld == session.segmentWorld) return
-        accumulate(player.uniqueId, now)
-        queueSegment(player.uniqueId, session, now)
+        if (newCategory == session.segmentCategory && newMode == session.segmentMode && newWorld == session.segmentWorld) return
+        rolloverSegment(player.uniqueId, session, now, newCategory, newMode, newWorld)
+    }
+
+    private fun rolloverSegment(
+        playerId: UUID,
+        session: ActiveSession,
+        now: Long,
+        newCategory: PlaytimeCategory,
+        newMode: PlaytimeMode,
+        newWorld: String,
+    ) {
+        accumulate(playerId, now, session)
+        queueSegment(playerId, session, now)
         session.segmentCategory = newCategory
+        session.segmentMode = newMode
         session.segmentWorld = newWorld
         session.segmentStartedAt = now
         session.lastAccumulatedAt = now
@@ -108,6 +138,7 @@ class PlaytimeManager(private val plugin: Diawars) {
         active[player.uniqueId] = ActiveSession(
             loginAt = now,
             segmentCategory = categoryFor(player.world.name),
+            segmentMode = modeFor(player.world.name),
             segmentWorld = player.world.name,
             segmentStartedAt = now,
             lastAccumulatedAt = now,
@@ -130,7 +161,7 @@ class PlaytimeManager(private val plugin: Diawars) {
     private fun accumulate(playerId: UUID, now: Long, session: ActiveSession) {
         val delta = (now - session.lastAccumulatedAt).coerceAtLeast(0L)
         if (delta <= 0L) return
-        store.addDuration(playerId, session.segmentCategory, delta)
+        store.addDuration(playerId, session.segmentCategory, session.segmentMode, delta)
         session.lastAccumulatedAt = now
     }
 
@@ -141,6 +172,7 @@ class PlaytimeManager(private val plugin: Diawars) {
             playerId,
             session.loginAt,
             session.segmentCategory,
+            session.segmentMode,
             session.segmentWorld,
             session.segmentStartedAt,
             endedAt,
@@ -154,6 +186,17 @@ class PlaytimeManager(private val plugin: Diawars) {
         else -> PlaytimeCategory.MAIN
     }
 
+    fun modeFor(worldName: String): PlaytimeMode {
+        if (plugin.lobbyManager.isLobbyWorld(worldName)) return PlaytimeMode.PLAYING
+        val event = plugin.store.eventStore.getByWorld(worldName) ?: return PlaytimeMode.PLAYING
+        return when (event.state) {
+            de.davidsw.diawars.stores.EventState.BUILDING,
+            de.davidsw.diawars.stores.EventState.SUBMITTED,
+            de.davidsw.diawars.stores.EventState.REJECTED -> PlaytimeMode.BUILDING
+            else -> PlaytimeMode.PLAYING
+        }
+    }
+
     fun getCurrentLoginDuration(playerId: UUID, now: Long = System.currentTimeMillis()): Long? {
         val session = active[playerId] ?: return null
         return (now - session.loginAt).coerceAtLeast(0L)
@@ -162,6 +205,8 @@ class PlaytimeManager(private val plugin: Diawars) {
     fun getActiveWorld(playerId: UUID): String? = active[playerId]?.segmentWorld
 
     fun getActiveCategory(playerId: UUID): PlaytimeCategory? = active[playerId]?.segmentCategory
+
+    fun getActiveMode(playerId: UUID): PlaytimeMode? = active[playerId]?.segmentMode
 
     fun getLiveTotalMs(playerId: UUID, now: Long = System.currentTimeMillis()): Long {
         val base = store.getTotalMs(playerId)
@@ -176,8 +221,40 @@ class PlaytimeManager(private val plugin: Diawars) {
         return base + (now - session.lastAccumulatedAt).coerceAtLeast(0L)
     }
 
+    fun getLiveTotalMs(playerId: UUID, category: PlaytimeCategory, mode: PlaytimeMode, now: Long = System.currentTimeMillis()): Long {
+        val base = store.getTotalMs(playerId, category, mode)
+        val session = active[playerId] ?: return base
+        if (session.segmentCategory != category || session.segmentMode != mode) return base
+        return base + (now - session.lastAccumulatedAt).coerceAtLeast(0L)
+    }
+
+    fun getLiveTotalMs(playerId: UUID, mode: PlaytimeMode, now: Long = System.currentTimeMillis()): Long {
+        val base = store.getTotalMs(playerId, mode)
+        val session = active[playerId] ?: return base
+        if (session.segmentMode != mode) return base
+        return base + (now - session.lastAccumulatedAt).coerceAtLeast(0L)
+    }
+
     fun getLiveTotals(playerId: UUID, now: Long = System.currentTimeMillis()): Map<PlaytimeCategory, Long> =
         PlaytimeCategory.entries.associateWith { getLiveTotalMs(playerId, it, now) }
+
+    fun getLiveTotalsByMode(playerId: UUID, now: Long = System.currentTimeMillis()): Map<PlaytimeMode, Long> =
+        PlaytimeMode.entries.associateWith { getLiveTotalMs(playerId, it, now) }
+
+    fun getLiveWorldTotals(playerId: UUID, now: Long = System.currentTimeMillis()): List<de.davidsw.diawars.stores.PlaytimeWorldTotal> {
+        val base = store.getWorldTotals(playerId).toMutableList()
+        val session = active[playerId] ?: return base
+        val currentDuration = (now - session.segmentStartedAt).coerceAtLeast(0L)
+        if (currentDuration <= 0L) return base
+        val idx = base.indexOfFirst { it.world == session.segmentWorld && it.category == session.segmentCategory && it.mode == session.segmentMode }
+        if (idx >= 0) {
+            val existing = base[idx]
+            base[idx] = de.davidsw.diawars.stores.PlaytimeWorldTotal(existing.world, existing.category, existing.mode, existing.totalMs + currentDuration)
+        } else {
+            base += de.davidsw.diawars.stores.PlaytimeWorldTotal(session.segmentWorld, session.segmentCategory, session.segmentMode, currentDuration)
+        }
+        return base.sortedByDescending { it.totalMs }
+    }
 
     fun formatDuration(millis: Long): String {
         var remaining = millis.coerceAtLeast(0L) / 1000L
@@ -200,6 +277,7 @@ class PlaytimeManager(private val plugin: Diawars) {
     fun formatPlayerStats(playerId: UUID, name: String): List<String> {
         val now = System.currentTimeMillis()
         val totals = getLiveTotals(playerId, now)
+        val modes = getLiveTotalsByMode(playerId, now)
         val total = totals.values.sum()
         val current = getCurrentLoginDuration(playerId, now)
         val last = store.getLastLogin(playerId)
@@ -212,6 +290,8 @@ class PlaytimeManager(private val plugin: Diawars) {
         val lines = mutableListOf(
             "<gold>=== Spielzeit: ${escape(name)} ===</gold>",
             "<gray>Gesamt: </gray><white>${formatDuration(total)}</white>",
+            "<gray>  Spielen: </gray><white>${formatDuration(modes[PlaytimeMode.PLAYING] ?: 0L)}</white>",
+            "<gray>  Bauen: </gray><white>${formatDuration(modes[PlaytimeMode.BUILDING] ?: 0L)}</white>",
         )
         for (category in PlaytimeCategory.entries) {
             lines += "<gray>  ${category.label}: </gray><white>${formatDuration(totals[category] ?: 0L)}</white>"
@@ -221,10 +301,12 @@ class PlaytimeManager(private val plugin: Diawars) {
             if (liveLastStart != null) " <dark_gray>(${formatTimestamp(liveLastStart)})</dark_gray>" else ""
         lines += "<gray>Längste Sitzung: </gray><white>${if (liveLongest > 0L) formatDuration(liveLongest) else "keine"}</white>"
         if (current != null) {
-            val world = getActiveWorld(playerId)
+            val worldName = getActiveWorld(playerId)
             val category = getActiveCategory(playerId)
-            if (world != null && category != null) {
-                lines += "<gray>Aktuelle Welt: </gray><white>${escape(world)}</white> <dark_gray>(${category.label})</dark_gray>"
+            val mode = getActiveMode(playerId)
+            if (worldName != null && category != null) {
+                val modeLabel = if (mode != null) ", ${mode.label}" else ""
+                lines += "<gray>Aktuelle Welt: </gray><white>${escape(worldName)}</white> <dark_gray>(${category.label}$modeLabel)</dark_gray>"
             }
         }
         return lines
@@ -248,9 +330,10 @@ class PlaytimeManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildStatsJson(playerId: UUID, name: String): JsonObject {
+    fun buildStatsJson(playerId: UUID, name: String): JsonObject {
         val now = System.currentTimeMillis()
         val totals = getLiveTotals(playerId, now)
+        val modes = getLiveTotalsByMode(playerId, now)
         val total = totals.values.sum()
         val current = getCurrentLoginDuration(playerId, now)
         val last = store.getLastLogin(playerId)
@@ -265,18 +348,57 @@ class PlaytimeManager(private val plugin: Diawars) {
                     addProperty(category.name, totals[category] ?: 0L)
                 }
             })
+            add("modes", JsonObject().apply {
+                for (mode in PlaytimeMode.entries) {
+                    addProperty(mode.name, modes[mode] ?: 0L)
+                }
+            })
+            add("categoryModes", JsonObject().apply {
+                for (category in PlaytimeCategory.entries) {
+                    add(category.name, JsonObject().apply {
+                        for (mode in PlaytimeMode.entries) {
+                            addProperty(mode.name, getLiveTotalMs(playerId, category, mode, now))
+                        }
+                    })
+                }
+            })
+            val worlds = JsonArray()
+            for (wt in getLiveWorldTotals(playerId, now)) {
+                worlds.add(JsonObject().apply {
+                    addProperty("world", wt.world)
+                    addProperty("category", wt.category.name)
+                    addProperty("mode", wt.mode.name)
+                    addProperty("totalMs", wt.totalMs)
+                })
+            }
+            add("worlds", worlds)
+
             if (current != null) addProperty("currentMs", current) else add("currentMs", null)
             addProperty("longestMs", liveLongest)
             val world = getActiveWorld(playerId)
             val category = getActiveCategory(playerId)
+            val mode = getActiveMode(playerId)
             if (world != null) addProperty("currentWorld", world)
             if (category != null) addProperty("currentCategory", category.name)
+            if (mode != null) addProperty("currentMode", mode.name)
             if (last != null) {
                 add("last", JsonObject().apply {
                     addProperty("startedAt", last.startedAt)
                     addProperty("durationMs", last.durationMs)
                 })
             }
+
+            val sessions = JsonArray()
+            val activeSession = active[playerId]
+            if (activeSession != null) {
+                sessions.add(buildSessionJson(playerId, activeSession.loginAt, now, activeSession))
+            }
+            for (login in store.getRecentLogins(playerId, 10)) {
+                if (activeSession != null && login.startedAt == activeSession.loginAt) continue
+                sessions.add(buildSessionJson(playerId, login.startedAt, login.endedAt, null, login.durationMs))
+            }
+            add("sessions", sessions)
+            // Keep "recent" for older clients/mods that only read it.
             val recent = JsonArray()
             for (login in store.getRecentLogins(playerId, 5)) {
                 recent.add(JsonObject().apply {
@@ -285,6 +407,48 @@ class PlaytimeManager(private val plugin: Diawars) {
                 })
             }
             add("recent", recent)
+        }
+    }
+
+    private fun buildSessionJson(
+        playerId: UUID,
+        loginAt: Long,
+        endedAt: Long,
+        live: ActiveSession?,
+        knownDuration: Long? = null,
+    ): JsonObject {
+        val now = System.currentTimeMillis()
+        val duration = knownDuration ?: ((endedAt - loginAt).coerceAtLeast(0L))
+        val segments = JsonArray()
+        for (seg in store.getSegmentsForLogin(playerId, loginAt)) {
+            segments.add(JsonObject().apply {
+                addProperty("world", seg.world)
+                addProperty("category", seg.category.name)
+                addProperty("mode", seg.mode.name)
+                addProperty("startedAt", seg.startedAt)
+                addProperty("endedAt", seg.endedAt)
+                addProperty("durationMs", seg.durationMs)
+            })
+        }
+        if (live != null && live.loginAt == loginAt) {
+            val liveDuration = (now - live.segmentStartedAt).coerceAtLeast(0L)
+            if (liveDuration > 0L) {
+                segments.add(JsonObject().apply {
+                    addProperty("world", live.segmentWorld)
+                    addProperty("category", live.segmentCategory.name)
+                    addProperty("mode", live.segmentMode.name)
+                    addProperty("startedAt", live.segmentStartedAt)
+                    addProperty("endedAt", now)
+                    addProperty("durationMs", liveDuration)
+                })
+            }
+        }
+        return JsonObject().apply {
+            addProperty("startedAt", loginAt)
+            addProperty("endedAt", if (live != null && live.loginAt == loginAt) now else endedAt)
+            addProperty("durationMs", if (live != null && live.loginAt == loginAt) (now - loginAt).coerceAtLeast(0L) else duration)
+            addProperty("active", live != null && live.loginAt == loginAt)
+            add("segments", segments)
         }
     }
 
