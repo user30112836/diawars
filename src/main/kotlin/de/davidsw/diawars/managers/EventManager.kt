@@ -359,6 +359,47 @@ class EventManager(private val plugin: Diawars) {
     }
 
     /**
+     * Stops a live event and puts it back into the review queue (SUBMITTED) so
+     * admins can accept it again with a new timeframe. Same teardown as a normal
+     * end (sessions kicked, world saved and unloaded, folder kept).
+     */
+    fun adminStopEvent(id: String): Result {
+        val event = store.getEvent(id) ?: return Result.Error("<red>Unbekanntes Event!</red>")
+        if (event.state != EventState.ACTIVE) {
+            return Result.Error("<red>Nur aktive Events können gestoppt werden!</red>")
+        }
+
+        event.state = EventState.SUBMITTED
+        event.startTime = 0L
+        event.endTime = 0L
+        store.markDirty()
+
+        sessions.filter { it.value.eventId == id }.keys.toList().forEach { uuid ->
+            val player = getPlayer(uuid)
+            if (player != null) {
+                leaveWorld(player)
+            } else {
+                sessions.remove(uuid)
+            }
+            plugin.messageManager.sendOrQueue(uuid, "<gray>Das Event <gold>${escape(event.name)}</gold> wurde von einem Admin gestoppt.</gray>")
+        }
+
+        getWorld(event.worldName)?.let { world ->
+            evacuate(world)
+            if (!unloadWorld(world, true)) {
+                plugin.logger.warning("Could not unload the stopped event world '${event.worldName}'.")
+            }
+        }
+
+        plugin.messageManager.sendOrQueue(
+            event.creator,
+            "<yellow>Dein Event <gold>${escape(event.name)}</gold> wurde von einem Admin gestoppt und zurück zur Prüfung gesetzt.</yellow>"
+        )
+
+        return Result.Success("<green>Event <gold>${escape(event.name)}</gold> wurde gestoppt und zurück zur Prüfung gesetzt.</green>")
+    }
+
+    /**
      * All past events: today nothing lives in REJECTED (rejects go back to
      * BUILDING), but legacy entries stay visible. Newest first by end time.
      */

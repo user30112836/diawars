@@ -352,6 +352,14 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 respondEvent(sender, plugin.eventManager.rejectEvent(args[1], args.drop(2).joinToString(" ")))
             }
 
+            "stop" -> {
+                if (args.size < 2) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin event stop \\<id\\></red>"))
+                    return
+                }
+                respondEvent(sender, plugin.eventManager.adminStopEvent(args[1]))
+            }
+
             "set" -> {
                 if (args.size < 3) {
                     sender.sendMessage(mm("<red>Verwendung: /admin event set \\<id\\> \\<building|accepted\\> [start] [ende]</red>"))
@@ -464,12 +472,13 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             mm(
                 """
                 <gold>=== Event-Administration ===</gold>
-                <yellow>/admin event review &lt;id&gt;</yellow><gray> - Eingereichtes Event prüfen</gray>
-                <yellow>/admin event accept &lt;id&gt; &lt;start&gt; &lt;ende&gt;</yellow><gray> - Event annehmen (Format: ${DateTimeParser.FORMAT_HINT})</gray>
-                <yellow>/admin event reject &lt;id&gt; &lt;grund&gt;</yellow><gray> - Event ablehnen</gray>
-                <yellow>/admin event set &lt;id&gt; &lt;building|accepted&gt; [start] [ende]</yellow><gray> - Zustand zurücksetzen (Format: ${DateTimeParser.FORMAT_HINT})</gray>
-                <yellow>/admin event reward &lt;spieler&gt; &lt;anzahl&gt;</yellow><gray> - Diamanten an Spieler vergeben</gray>
-                <yellow>/admin event list &lt;pending|accepted|active|past&gt;</yellow><gray> - Events auflisten</gray>
+                <yellow>/admin event review \<id\></yellow><gray> - Eingereichtes Event prüfen</gray>
+                <yellow>/admin event accept \<id\> \<start\> \<ende\></yellow><gray> - Event annehmen (Format: ${DateTimeParser.FORMAT_HINT})</gray>
+                <yellow>/admin event reject \<id\> \<grund\></yellow><gray> - Event ablehnen</gray>
+                <yellow>/admin event stop \<id\></yellow><gray> - Aktives Event stoppen und zur Prüfung zurücksetzen</gray>
+                <yellow>/admin event set \<id\> \<building|accepted\> [start] [ende]</yellow><gray> - Zustand zurücksetzen (Format: ${DateTimeParser.FORMAT_HINT})</gray>
+                <yellow>/admin event reward \<spieler\> \<anzahl\></yellow><gray> - Diamanten an Spieler vergeben</gray>
+                <yellow>/admin event list \<pending|accepted|active|past\></yellow><gray> - Events auflisten</gray>
                 """.trimIndent(),
             ),
         )
@@ -1138,14 +1147,15 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin report shot \<id\></yellow><gray> - Screenshot-Karte erhalten</gray>
                 <yellow>/admin report resolve \<id\></yellow><gray> - Report als behandelt markieren</gray>
                 <yellow>/admin mods list</yellow><gray> - Offene Mod-Anfragen auflisten</gray>
-                <yellow>/admin mods resolve &lt;id&gt;</yellow><gray> - Mod-Anfrage als behandelt markieren</gray>
-                <yellow>/admin event review &lt;id&gt;</yellow><gray> - Eingereichtes Event prüfen</gray>
-                <yellow>/admin event accept &lt;id&gt; &lt;start&gt; &lt;ende&gt;</yellow><gray> - Event annehmen</gray>
-                <yellow>/admin event reject &lt;id&gt; &lt;grund&gt;</yellow><gray> - Event ablehnen</gray>
-                <yellow>/admin event set &lt;id&gt; &lt;building|accepted&gt; [start] [ende]</yellow><gray> - Zustand zurücksetzen</gray>
-                <yellow>/admin event reward &lt;spieler&gt; &lt;anzahl&gt;</yellow><gray> - Diamanten vergeben</gray>
-                <yellow>/admin event list &lt;pending|accepted|active|past&gt;</yellow><gray> - Events auflisten</gray>
-                <yellow>/admin pvp &lt;spieler|all&gt; &lt;on|off&gt;</yellow><gray> - PvP-Status setzen</gray>
+                <yellow>/admin mods resolve \<id\></yellow><gray> - Mod-Anfrage als behandelt markieren</gray>
+                <yellow>/admin event review \<id\></yellow><gray> - Eingereichtes Event prüfen</gray>
+                <yellow>/admin event accept \<id\> \<start\> \<ende\></yellow><gray> - Event annehmen</gray>
+                <yellow>/admin event reject \<id\> \<grund\></yellow><gray> - Event ablehnen</gray>
+                <yellow>/admin event stop \<id\></yellow><gray> - Aktives Event stoppen und zur Prüfung zurücksetzen</gray>
+                <yellow>/admin event set \<id\> \<building|accepted\> [start] [ende]</yellow><gray> - Zustand zurücksetzen</gray>
+                <yellow>/admin event reward \<spieler\> \<anzahl\></yellow><gray> - Diamanten vergeben</gray>
+                <yellow>/admin event list \<pending|accepted|active|past\></yellow><gray> - Events auflisten</gray>
+                <yellow>/admin pvp \<spieler|all\> \<on|off\></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
                 <yellow>/admin msg \<spieler|team-a|team-b|all\> \<nachricht\></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit \<inc|dec\> \<spieler\></yellow><gray> - Bildlimit ändern</gray>
@@ -1230,13 +1240,16 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "event" -> {
                 if (args.size == 2) {
-                    return listOf("review", "accept", "reject", "set", "reward", "list")
+                    return listOf("review", "accept", "reject", "stop", "set", "reward", "list")
                         .filter { it.startsWith(args[1].lowercase()) }
                 }
                 if (args.size == 3) {
                     when (args[1].lowercase()) {
                         "review", "accept", "reject" ->
                             return plugin.eventManager.listByState(EventState.SUBMITTED).map { it.id }
+                                .filter { it.startsWith(args[2].lowercase()) }
+                        "stop" ->
+                            return plugin.eventManager.listByState(EventState.ACTIVE).map { it.id }
                                 .filter { it.startsWith(args[2].lowercase()) }
                         "set" ->
                             return plugin.store.eventStore.getAll().sortedBy { it.id }.map { it.id }
