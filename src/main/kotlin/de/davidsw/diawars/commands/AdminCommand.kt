@@ -48,6 +48,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "team" -> handleTeam(sender, args.drop(1))
             "vault" -> handleVaultConfig(sender, args.drop(1))
             "config" -> handleConfig(sender, args.drop(1))
+            "playtime" -> handlePlaytime(sender, args.drop(1))
             else -> sendHelp(sender)
         }
 
@@ -1058,6 +1059,64 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             else -> sender.sendMessage(mm("<red>Unbekannter Unterbefehl.</red>"))
         }
     }
+
+    // ------------------------------------------------------------------
+    // playtime
+    // ------------------------------------------------------------------
+
+    private fun handlePlaytime(sender: CommandSender, args: List<String>) {
+        if (args.isEmpty()) {
+            sender.sendMessage(
+                mm(
+                    """
+                    <gold>=== Playtime-Administration ===</gold>
+                    <yellow>/admin playtime &lt;spieler&gt;</yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
+                    <yellow>/admin playtime top &lt;total|longest|last&gt; [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
+                    <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
+                    """.trimIndent(),
+                ),
+            )
+            return
+        }
+
+        when (args[0].lowercase()) {
+            "server" -> {
+                val hours = args.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 24 * 14) ?: 24
+                plugin.playtimeManager.formatOnlineOverview(hours).forEach { sender.sendMessage(mm(it)) }
+            }
+
+            "top" -> {
+                if (args.size < 2) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin playtime top &lt;total|longest|last&gt; [anzahl]</red>"))
+                    return
+                }
+                val limit = args.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 50) ?: 10
+                val lines = when (args[1].lowercase()) {
+                    "total", "gesamt" -> plugin.playtimeManager.formatTopOverall(limit)
+                    "longest", "laengste" -> plugin.playtimeManager.formatTopLongestSession(limit)
+                    "last", "letzte" -> plugin.playtimeManager.formatTopLastSession(limit)
+                    else -> {
+                        sender.sendMessage(mm("<red>Verwendung: /admin playtime top &lt;total|longest|last&gt; [anzahl]</red>"))
+                        return
+                    }
+                }
+                lines.forEach { sender.sendMessage(mm(it)) }
+            }
+
+            else -> {
+                val target = resolveKnownPlayer(args[0])
+                if (target == null) {
+                    sender.sendMessage(mm("<red>Dieser Spieler ist unbekannt!</red>"))
+                    return
+                }
+                val name = target.name ?: args[0]
+                plugin.playtimeManager.formatPlayerStats(target.uniqueId, name).forEach {
+                    sender.sendMessage(mm(it))
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // help
     // ------------------------------------------------------------------
@@ -1099,6 +1158,9 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin config list [präfix]</yellow><gray> - Alle Einstellungen auflisten</gray>
                 <yellow>/admin config get &lt;schluessel&gt;</yellow><gray> - Wert anzeigen</gray>
                 <yellow>/admin config set &lt;schluessel&gt; &lt;wert&gt;</yellow><gray> - Wert ändern</gray>
+                <yellow>/admin playtime &lt;spieler&gt;</yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
+                <yellow>/admin playtime top &lt;total|longest|last&gt; [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
+                <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
                 """.trimIndent(),
             ),
         )
@@ -1115,7 +1177,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "msg", "image", "vault", "config")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "msg", "image", "vault", "config", "playtime")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1279,6 +1341,23 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 if (args.size == 3 && args[1].equals("add", true)) {
                     return Team.entries.map { it.configKey }
                         .filter { it.startsWith(args[2].lowercase(), ignoreCase = true) }
+                }
+            }
+
+            "playtime" -> {
+                if (args.size == 2) {
+                    val options = mutableListOf("top", "server")
+                    options += plugin.server.onlinePlayers.map { it.name }
+                    return options.filter { it.startsWith(args[1], ignoreCase = true) }
+                }
+                if (args.size == 3 && args[1].equals("top", ignoreCase = true)) {
+                    return listOf("total", "longest", "last").filter { it.startsWith(args[2].lowercase()) }
+                }
+                if (args.size == 3 && args[1].equals("server", ignoreCase = true)) {
+                    return listOf("24", "72", "168").filter { it.startsWith(args[2]) }
+                }
+                if (args.size == 4 && args[1].equals("top", ignoreCase = true)) {
+                    return listOf("5", "10", "20").filter { it.startsWith(args[3]) }
                 }
             }
 

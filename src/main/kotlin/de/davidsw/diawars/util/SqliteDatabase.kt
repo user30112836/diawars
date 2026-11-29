@@ -354,6 +354,49 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v8: playtime totals, login sessions, world segments and online-player samples.
+        listOf(
+            """
+            CREATE TABLE playtime_totals (
+                player     TEXT NOT NULL,
+                category   TEXT NOT NULL,
+                total_ms   INTEGER NOT NULL,
+                PRIMARY KEY (player, category)
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE playtime_logins (
+                player      TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                ended_at    INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                PRIMARY KEY (player, started_at)
+            )
+            """.trimIndent(),
+            "CREATE INDEX playtime_logins_player ON playtime_logins(player)",
+            "CREATE INDEX playtime_logins_ended ON playtime_logins(ended_at)",
+            "CREATE INDEX playtime_logins_duration ON playtime_logins(duration_ms)",
+            """
+            CREATE TABLE playtime_segments (
+                player      TEXT NOT NULL,
+                login_at    INTEGER NOT NULL,
+                category    TEXT NOT NULL,
+                world       TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                ended_at    INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            "CREATE INDEX playtime_segments_player ON playtime_segments(player)",
+            "CREATE INDEX playtime_segments_login ON playtime_segments(player, login_at)",
+            """
+            CREATE TABLE playtime_online_samples (
+                sampled_at   INTEGER NOT NULL,
+                online_count INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            "CREATE INDEX playtime_online_samples_at ON playtime_online_samples(sampled_at)",
+        ),
     )
 
     fun open() {

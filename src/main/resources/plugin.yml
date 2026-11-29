@@ -64,6 +64,10 @@ commands:
     description: Zeigt die erlaubten Mods im Client-Mod-Dialog (mit Anfragen)
     usage: /<command>
     permission: diawars.use
+  playtime:
+    description: Zeigt deine Spielzeit-Statistik
+    usage: /<command>
+    permission: diawars.use
   admin:
     description: Admin-Befehle (Reload, Inventar-Inspektion, Log, Bug-, Report-, Mod-Anfrage-, Event-, PvP- und Lobby-Verwaltung, Server-Nachrichten, Bilder, Config). Ohne Argumente öffnet die Diawars Admin-Mod die Admin-GUI.
     usage: /<command> <reload|inv|log|bug|report|mods|event|pvp|lobby|msg|image|config>

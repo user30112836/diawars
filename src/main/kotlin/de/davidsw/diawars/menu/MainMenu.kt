@@ -21,6 +21,7 @@ class MainMenu(private val plugin: Diawars) {
         const val BUTTON_TOGGLES = "toggles"
         const val BUTTON_REPORT = "report"
         const val BUTTON_BUG_REPORT = "bug"
+        const val BUTTON_PLAYTIME = "playtime"
         const val BUTTON_MODS = "mods"
     }
 
@@ -192,6 +193,21 @@ class MainMenu(private val plugin: Diawars) {
             glow = false,
         ))
 
+        // Playtime
+        val playtimeTotal = plugin.playtimeManager.getLiveTotalMs(player.uniqueId)
+        val playtimeSession = plugin.playtimeManager.getCurrentLoginDuration(player.uniqueId)
+        place(inv, layout, BUTTON_PLAYTIME, item(
+            material = Material.CLOCK,
+            name = mm("<aqua><bold>Spielzeit</bold></aqua>"),
+            lore = listOf(
+                mm("<gray>Gesamt: </gray><white>${plugin.playtimeManager.formatDuration(playtimeTotal)}</white>"),
+                mm("<gray>Aktuelle Sitzung: </gray><white>${playtimeSession?.let { plugin.playtimeManager.formatDuration(it) } ?: "offline"}</white>"),
+                mm(""),
+                mm("<yellow>Klicken für Statistik</yellow>"),
+            ),
+            glow = false,
+        ))
+
         // Mod whitelist (disabled on Bedrock: no client mod for the dialog
         // and its requests)
         if (BedrockUtil.isBedrock(player)) {
@@ -273,6 +289,13 @@ class MainMenu(private val plugin: Diawars) {
             BUTTON_REPORT -> plugin.reportManager.openDialog(player)
 
             BUTTON_BUG_REPORT -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+
+            BUTTON_PLAYTIME -> {
+                player.closeInventory()
+                plugin.playtimeManager.formatPlayerStats(player.uniqueId, player.name).forEach {
+                    player.sendMessage(mm(it))
+                }
+            }
 
             BUTTON_MODS -> {
                 // Disabled button (Bedrock): the lore explains why, just close.

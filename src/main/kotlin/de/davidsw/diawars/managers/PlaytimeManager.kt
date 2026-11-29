@@ -1,0 +1,331 @@
+package de.davidsw.diawars.managers
+
+import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.stores.PlaytimeCategory
+import de.davidsw.diawars.stores.PlaytimeLogin
+import de.davidsw.diawars.stores.PlaytimeOnlineSample
+import de.davidsw.diawars.stores.PlaytimeTopEntry
+import de.davidsw.diawars.util.MiniMessageHelper.escape
+import org.bukkit.entity.Player
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class PlaytimeManager(private val plugin: Diawars) {
+    private data class ActiveSession(
+        val loginAt: Long,
+        var segmentCategory: PlaytimeCategory,
+        var segmentWorld: String,
+        var segmentStartedAt: Long,
+        var lastAccumulatedAt: Long,
+    )
+
+    private val active = ConcurrentHashMap<UUID, ActiveSession>()
+    private var sampleTaskId: Int = -1
+
+    private val store get() = plugin.store.playtimeStore
+
+    private val dateFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.systemDefault())
+
+    fun start() {
+        stop()
+        val now = System.currentTimeMillis()
+        for (player in plugin.server.onlinePlayers) {
+            startTracking(player, now)
+        }
+        sampleTaskId = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
+            tick()
+        }, 20L * 60L, 20L * 60L).taskId
+    }
+
+    fun stop() {
+        if (sampleTaskId != -1) {
+            plugin.server.scheduler.cancelTask(sampleTaskId)
+            sampleTaskId = -1
+        }
+    }
+
+    /** Periodic sample: accumulates active time and records online-player count. */
+    private fun tick() {
+        val now = System.currentTimeMillis()
+        for (uuid in active.keys.toList()) {
+            accumulate(uuid, now)
+        }
+        store.queueSample(now, plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp })
+    }
+
+    fun handleJoin(player: Player) {
+        startTracking(player, System.currentTimeMillis())
+    }
+
+    fun handleQuit(player: Player) {
+        endTracking(player.uniqueId, System.currentTimeMillis())
+    }
+
+    fun handleWorldChange(player: Player) {
+        val session = active[player.uniqueId] ?: return
+        val now = System.currentTimeMillis()
+        val newCategory = categoryFor(player.world.name)
+        val newWorld = player.world.name
+        if (newCategory == session.segmentCategory && newWorld == session.segmentWorld) return
+        accumulate(player.uniqueId, now)
+        queueSegment(player.uniqueId, session, now)
+        session.segmentCategory = newCategory
+        session.segmentWorld = newWorld
+        session.segmentStartedAt = now
+        session.lastAccumulatedAt = now
+    }
+
+    fun flushActive() {
+        val now = System.currentTimeMillis()
+        for (uuid in active.keys.toList()) {
+            accumulate(uuid, now)
+        }
+    }
+
+    fun saveActiveOnShutdown() {
+        val now = System.currentTimeMillis()
+        for (uuid in active.keys.toList()) {
+            endTracking(uuid, now)
+        }
+    }
+
+    private fun startTracking(player: Player, now: Long) {
+        if (active.containsKey(player.uniqueId)) return
+        active[player.uniqueId] = ActiveSession(
+            loginAt = now,
+            segmentCategory = categoryFor(player.world.name),
+            segmentWorld = player.world.name,
+            segmentStartedAt = now,
+            lastAccumulatedAt = now,
+        )
+    }
+
+    private fun endTracking(playerId: UUID, now: Long) {
+        val session = active.remove(playerId) ?: return
+        accumulate(playerId, now, session)
+        queueSegment(playerId, session, now)
+        val loginDuration = (now - session.loginAt).coerceAtLeast(0L)
+        store.queueLogin(playerId, session.loginAt, now, loginDuration)
+    }
+
+    private fun accumulate(playerId: UUID, now: Long) {
+        val session = active[playerId] ?: return
+        accumulate(playerId, now, session)
+    }
+
+    private fun accumulate(playerId: UUID, now: Long, session: ActiveSession) {
+        val delta = (now - session.lastAccumulatedAt).coerceAtLeast(0L)
+        if (delta <= 0L) return
+        store.addDuration(playerId, session.segmentCategory, delta)
+        session.lastAccumulatedAt = now
+    }
+
+    private fun queueSegment(playerId: UUID, session: ActiveSession, endedAt: Long) {
+        val duration = (endedAt - session.segmentStartedAt).coerceAtLeast(0L)
+        if (duration <= 0L) return
+        store.queueSegment(
+            playerId,
+            session.loginAt,
+            session.segmentCategory,
+            session.segmentWorld,
+            session.segmentStartedAt,
+            endedAt,
+            duration,
+        )
+    }
+
+    fun categoryFor(worldName: String): PlaytimeCategory = when {
+        plugin.lobbyManager.isLobbyWorld(worldName) -> PlaytimeCategory.LOBBY
+        plugin.eventManager.isEventWorld(worldName) -> PlaytimeCategory.EVENT
+        else -> PlaytimeCategory.MAIN
+    }
+
+    fun getCurrentLoginDuration(playerId: UUID, now: Long = System.currentTimeMillis()): Long? {
+        val session = active[playerId] ?: return null
+        return (now - session.loginAt).coerceAtLeast(0L)
+    }
+
+    fun getActiveWorld(playerId: UUID): String? = active[playerId]?.segmentWorld
+
+    fun getActiveCategory(playerId: UUID): PlaytimeCategory? = active[playerId]?.segmentCategory
+
+    fun getLiveTotalMs(playerId: UUID, now: Long = System.currentTimeMillis()): Long {
+        val base = store.getTotalMs(playerId)
+        val session = active[playerId] ?: return base
+        return base + (now - session.lastAccumulatedAt).coerceAtLeast(0L)
+    }
+
+    fun getLiveTotalMs(playerId: UUID, category: PlaytimeCategory, now: Long = System.currentTimeMillis()): Long {
+        val base = store.getTotalMs(playerId, category)
+        val session = active[playerId] ?: return base
+        if (session.segmentCategory != category) return base
+        return base + (now - session.lastAccumulatedAt).coerceAtLeast(0L)
+    }
+
+    fun getLiveTotals(playerId: UUID, now: Long = System.currentTimeMillis()): Map<PlaytimeCategory, Long> =
+        PlaytimeCategory.entries.associateWith { getLiveTotalMs(playerId, it, now) }
+
+    fun formatDuration(millis: Long): String {
+        var remaining = millis.coerceAtLeast(0L) / 1000L
+        val days = remaining / 86_400
+        remaining %= 86_400
+        val hours = remaining / 3_600
+        remaining %= 3_600
+        val minutes = remaining / 60
+        val seconds = remaining % 60
+        return buildString {
+            if (days > 0) append("${days}d ")
+            if (hours > 0 || days > 0) append("${hours}h ")
+            if (minutes > 0 || hours > 0 || days > 0) append("${minutes}m ")
+            append("${seconds}s")
+        }.trim()
+    }
+
+    fun formatTimestamp(epochMs: Long): String = dateFormatter.format(Instant.ofEpochMilli(epochMs))
+
+    fun formatPlayerStats(playerId: UUID, name: String): List<String> {
+        val now = System.currentTimeMillis()
+        val totals = getLiveTotals(playerId, now)
+        val total = totals.values.sum()
+        val current = getCurrentLoginDuration(playerId, now)
+        val last = store.getLastLogin(playerId)
+        val longest = store.getLongestLogin(playerId)
+
+        val liveLongest = maxOf(longest?.durationMs ?: 0L, current ?: 0L)
+        val liveLastDuration = current ?: last?.durationMs ?: 0L
+        val liveLastStart = active[playerId]?.loginAt ?: last?.startedAt
+
+        val lines = mutableListOf(
+            "<gold>=== Spielzeit: ${escape(name)} ===</gold>",
+            "<gray>Gesamt: </gray><white>${formatDuration(total)}</white>",
+        )
+        for (category in PlaytimeCategory.entries) {
+            lines += "<gray>  ${category.label}: </gray><white>${formatDuration(totals[category] ?: 0L)}</white>"
+        }
+        lines += "<gray>Aktuelle Sitzung: </gray><white>${current?.let { formatDuration(it) } ?: "offline"}</white>"
+        lines += "<gray>Letzte Sitzung: </gray><white>${if (liveLastDuration > 0L) formatDuration(liveLastDuration) else "keine"}</white>" +
+            if (liveLastStart != null) " <dark_gray>(${formatTimestamp(liveLastStart)})</dark_gray>" else ""
+        lines += "<gray>Längste Sitzung: </gray><white>${if (liveLongest > 0L) formatDuration(liveLongest) else "keine"}</white>"
+        if (current != null) {
+            val world = getActiveWorld(playerId)
+            val category = getActiveCategory(playerId)
+            if (world != null && category != null) {
+                lines += "<gray>Aktuelle Welt: </gray><white>${escape(world)}</white> <dark_gray>(${category.label})</dark_gray>"
+            }
+        }
+        return lines
+    }
+
+    fun formatTopOverall(limit: Int = 10): List<String> {
+        val entries = mergeTopWithActive(
+            dbEntries = store.getTopByTotal(limit),
+            activeValue = { uuid, _ -> getLiveTotalMs(uuid) },
+        ).take(limit)
+        return formatTopList("Gesamtspielzeit", entries) { formatDuration(it.value) }
+    }
+
+    fun formatTopLongestSession(limit: Int = 10): List<String> {
+        val entries = mergeTopWithActive(
+            dbEntries = store.getTopByLongestSession(limit),
+            activeValue = { uuid, now -> maxOf(store.getLongestLogin(uuid)?.durationMs ?: 0L, getCurrentLoginDuration(uuid, now) ?: 0L) },
+        ).take(limit)
+        return formatTopList("Längste Sitzung", entries) { formatDuration(it.value) }
+    }
+
+    fun formatTopLastSession(limit: Int = 10): List<String> {
+        val now = System.currentTimeMillis()
+        val byPlayer = linkedMapOf<UUID, PlaytimeTopEntry>()
+        for (entry in store.getTopByLastSession(limit)) {
+            byPlayer[entry.player] = entry
+        }
+        for ((uuid, session) in active) {
+            val current = (now - session.loginAt).coerceAtLeast(0L)
+            val existing = byPlayer[uuid]
+            val existingStart = existing?.detail?.toLongOrNull() ?: Long.MIN_VALUE
+            if (session.loginAt >= existingStart) {
+                byPlayer[uuid] = PlaytimeTopEntry(uuid, current, session.loginAt.toString())
+            }
+        }
+        val entries = byPlayer.values.sortedByDescending { it.detail?.toLongOrNull() ?: Long.MIN_VALUE }.take(limit)
+        return formatTopList("Letzte Sitzung", entries) { entry ->
+            val start = entry.detail?.toLongOrNull()
+            formatDuration(entry.value) + if (start != null) " (${formatTimestamp(start)})" else ""
+        }
+    }
+
+    private fun mergeTopWithActive(
+        dbEntries: List<PlaytimeTopEntry>,
+        activeValue: (UUID, Long) -> Long,
+    ): List<PlaytimeTopEntry> {
+        val now = System.currentTimeMillis()
+        val byPlayer = linkedMapOf<UUID, PlaytimeTopEntry>()
+        for (entry in dbEntries) byPlayer[entry.player] = entry
+        for (uuid in active.keys) {
+            val live = activeValue(uuid, now)
+            val existing = byPlayer[uuid]
+            if (existing == null || live > existing.value) {
+                byPlayer[uuid] = PlaytimeTopEntry(uuid, live, existing?.detail)
+            }
+        }
+        // Include players that have totals in memory but maybe not in DB top query result
+        for ((uuid, _) in storeSnapshotTotals()) {
+            if (byPlayer.containsKey(uuid)) continue
+            val live = activeValue(uuid, now)
+            if (live > 0L) byPlayer[uuid] = PlaytimeTopEntry(uuid, live)
+        }
+        return byPlayer.values.sortedByDescending { it.value }
+    }
+
+    private fun storeSnapshotTotals(): Map<UUID, Long> {
+        // Access totals through public API by checking online/known players is expensive;
+        // we just rely on DB top query + active overlay for normal cases.
+        return emptyMap()
+    }
+
+    private fun formatTopList(title: String, entries: List<PlaytimeTopEntry>, value: (PlaytimeTopEntry) -> String): List<String> {
+        if (entries.isEmpty()) return listOf("<gold>=== $title ===</gold>", "<gray>Keine Daten vorhanden.</gray>")
+        val lines = mutableListOf("<gold>=== $title ===</gold>")
+        entries.forEachIndexed { index, entry ->
+            val name = plugin.server.getOfflinePlayer(entry.player).name ?: entry.player.toString().substring(0, 8)
+            lines += "<gray>#${index + 1}</gray> <white>${escape(name)}</white><gray>: </gray><yellow>${value(entry)}</yellow>"
+        }
+        return lines
+    }
+
+    fun formatOnlineOverview(hours: Int = 24): List<String> {
+        val windowHours = hours.coerceIn(1, 24 * 14)
+        val now = System.currentTimeMillis()
+        val since = now - windowHours * 3_600_000L
+        val samples = store.getOnlineSamples(since)
+        if (samples.isEmpty()) {
+            return listOf(
+                "<gold>=== Spieler online (letzte ${windowHours}h) ===</gold>",
+                "<gray>Noch keine Samples vorhanden.</gray>",
+            )
+        }
+        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
+        val min = samples.minOf { it.onlineCount }
+        val max = samples.maxOf { it.onlineCount }
+        val avg = samples.map { it.onlineCount }.average()
+        val lines = mutableListOf(
+            "<gold>=== Spieler online (letzte ${windowHours}h) ===</gold>",
+            "<gray>Aktuell: </gray><white>$current</white>",
+            "<gray>Minimum: </gray><white>$min</white>",
+            "<gray>Maximum: </gray><white>$max</white>",
+            "<gray>Durchschnitt: </gray><white>${"%.1f".format(avg)}</white>",
+            "<gray>Samples: </gray><white>${samples.size}</white>",
+        )
+        val recent = samples.takeLast(12)
+        if (recent.isNotEmpty()) {
+            lines += "<gray>Letzte Werte:</gray>"
+            for (sample in recent) {
+                lines += "<dark_gray>  ${formatTimestamp(sample.sampledAt)}</dark_gray> <white>${sample.onlineCount}</white>"
+            }
+        }
+        return lines
+    }
+}

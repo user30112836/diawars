@@ -9,6 +9,7 @@ import de.davidsw.diawars.commands.LobbyCommand
 import de.davidsw.diawars.commands.MenuCommand
 import de.davidsw.diawars.commands.ModsCommand
 import de.davidsw.diawars.commands.NightVisionCommand
+import de.davidsw.diawars.commands.PlaytimeCommand
 import de.davidsw.diawars.commands.PvPCommand
 import de.davidsw.diawars.commands.ReportCommand
 import de.davidsw.diawars.commands.ScoresCommand
@@ -34,6 +35,7 @@ import de.davidsw.diawars.listeners.NightVisionListener
 import de.davidsw.diawars.listeners.PlayerEventListener
 import de.davidsw.diawars.listeners.PlayerRespawnListener
 import de.davidsw.diawars.listeners.PlayerSpawnChangeListener
+import de.davidsw.diawars.listeners.PlaytimeListener
 import de.davidsw.diawars.listeners.PvPListener
 import de.davidsw.diawars.listeners.ReportListener
 import de.davidsw.diawars.listeners.RewardListener
@@ -57,6 +59,7 @@ import de.davidsw.diawars.managers.MenuManager
 import de.davidsw.diawars.managers.MessageManager
 import de.davidsw.diawars.managers.ModWhitelistManager
 import de.davidsw.diawars.managers.NightVisionManager
+import de.davidsw.diawars.managers.PlaytimeManager
 import de.davidsw.diawars.managers.ReportManager
 import de.davidsw.diawars.stores.PlayerDiamondStore
 import de.davidsw.diawars.managers.PvPManager
@@ -96,6 +99,7 @@ import de.davidsw.diawars.stores.NightVisionStore
 import de.davidsw.diawars.stores.OnboardingStore
 import de.davidsw.diawars.stores.PlayerSpawnStore
 import de.davidsw.diawars.stores.PlayerStateStore
+import de.davidsw.diawars.stores.PlaytimeStore
 import de.davidsw.diawars.stores.PvPStatusStore
 import de.davidsw.diawars.stores.RewardStore
 import de.davidsw.diawars.stores.ReportStore
@@ -150,6 +154,7 @@ class Store(
     val diamondLogStore: DiamondLogStore,
     val modRequestStore: ModRequestStore,
     val menuLayoutStore: MenuLayoutStore,
+    val playtimeStore: PlaytimeStore,
 ) {
     // reportShotStore is missing here on purpose: screenshots are written inline
     // on upload (custody write), so there is nothing to flush periodically.
@@ -159,7 +164,7 @@ class Store(
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore, menuLayoutStore,
+        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -196,6 +201,7 @@ class Diawars : JavaPlugin() {
     lateinit var configManager: ConfigManager
     lateinit var recipeManager: RecipeManager
     lateinit var adminGuiManager: AdminGuiManager
+    lateinit var playtimeManager: PlaytimeManager
 
     lateinit var store: Store
     lateinit var menu: Menu
@@ -234,6 +240,7 @@ class Diawars : JavaPlugin() {
             diamondLogStore = DiamondLogStore(this),
             modRequestStore = ModRequestStore(this),
             menuLayoutStore = MenuLayoutStore(this),
+            playtimeStore = PlaytimeStore(this),
         )
 
         teamManager = TeamManager(this)
@@ -266,6 +273,7 @@ class Diawars : JavaPlugin() {
         recipeManager = RecipeManager(this)
         // Needs the managers and stores above (GUI data pulls).
         adminGuiManager = AdminGuiManager(this)
+        playtimeManager = PlaytimeManager(this)
 
         menu = Menu(
             mainMenu = MainMenu(this),
@@ -290,12 +298,14 @@ class Diawars : JavaPlugin() {
         eventManager.reactivateSchedules()
         lobbyManager.ensureWorldLoaded()
         afkManager.start()
+        playtimeManager.start()
         imageManager.restoreMapRenderers()
         recipeManager.registerRecipes()
 
         server.pluginManager.registerEvents(PlayerEventListener(this), this)
         server.pluginManager.registerEvents(PlayerRespawnListener(this), this)
         server.pluginManager.registerEvents(PlayerSpawnChangeListener(this), this)
+        server.pluginManager.registerEvents(PlaytimeListener(this), this)
         server.pluginManager.registerEvents(PvPListener(this), this)
         server.pluginManager.registerEvents(DiamondLimitListener(this), this)
         server.pluginManager.registerEvents(ContainerExplosionListener(this), this)
@@ -366,6 +376,7 @@ class Diawars : JavaPlugin() {
         getCommand("report")?.setExecutor(ReportCommand(this))
         getCommand("nightvision")?.setExecutor(NightVisionCommand(this))
         getCommand("mods")?.setExecutor(ModsCommand(this))
+        getCommand("playtime")?.setExecutor(PlaytimeCommand(this))
 
         if (config.getBoolean("border.enabled", true)) {
             borderManager.startBorderDisplay()
@@ -400,6 +411,7 @@ class Diawars : JavaPlugin() {
 
     override fun onDisable() {
         if (::eventManager.isInitialized) eventManager.saveActiveInventories()
+        if (::playtimeManager.isInitialized) playtimeManager.saveActiveOnShutdown()
         if (::store.isInitialized) store.flushAllNow()
         if (::diamondLogManager.isInitialized) diamondLogManager.flushSync()
         if (::database.isInitialized) database.close()

@@ -66,6 +66,7 @@ object EditableMenus {
             MenuButton("toggles", 33, Material.LEVER, "Trigger/Toggles", LEVEL_SECONDARY),
             MenuButton("report", 38, Material.COMPASS, "Melden", LEVEL_SECONDARY),
             MenuButton("bug", 40, Material.WRITABLE_BOOK, "Bug melden", LEVEL_ADVANCED),
+            MenuButton("playtime", 41, Material.CLOCK, "Spielzeit", LEVEL_SECONDARY),
             MenuButton("mods", 42, Material.SPYGLASS, "Erlaubte Mods", LEVEL_ADVANCED),
         ),
     )
