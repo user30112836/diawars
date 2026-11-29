@@ -26,7 +26,16 @@ class PlayerSpawnStore(plugin: Diawars) : SqlStore(plugin, "player_spawns") {
     private val clearedWorlds = mutableSetOf<String>()
 
     init {
-        migrateLegacyYaml("player_spawns.yml", "player_spawns") { yaml -> legacyRows(yaml) }
+        migrateLegacyYaml(
+            legacyFileName = "player_spawns.yml",
+            table = "main_spawns/world_spawns",
+            isPopulated = { connection ->
+                fun hasRows(table: String): Boolean = connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT COUNT(*) FROM $table").use { rs -> rs.next() && rs.getInt(1) > 0 }
+                }
+                hasRows("main_spawns") || hasRows("world_spawns")
+            },
+        ) { yaml -> legacyRows(yaml) }
         load()
     }
 

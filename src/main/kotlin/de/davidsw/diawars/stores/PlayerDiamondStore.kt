@@ -62,10 +62,16 @@ class PlayerDiamondStore(plugin: Diawars) : SqlStore(plugin, "diamond_scores") {
     }
 
     private fun rebuildTeamTotals() {
+        val teamManager = try {
+            plugin.teamManager
+        } catch (_: UninitializedPropertyAccessException) {
+            teamTotalsInitialized = false
+            return
+        }
         teamTotals.clear()
         teamTotalsInitialized = true
         for (team in Team.entries) {
-            teamTotals[team] = plugin.teamManager.getTeamMembers(team).sumOf { getStoredCount(it) }
+            teamTotals[team] = teamManager.getTeamMembers(team).sumOf { getStoredCount(it) }
         }
     }
 

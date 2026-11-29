@@ -74,21 +74,26 @@ abstract class SqlStore(protected val plugin: Diawars, protected val storeName: 
         legacyFileName: String,
         table: String,
         scope: Pair<String, String>? = null,
+        isPopulated: ((Connection) -> Boolean)? = null,
         buildRows: (YamlConfiguration) -> List<SqlOp>,
     ) {
         val legacy = StoreFiles.resolve(plugin, legacyFileName)
         if (!legacy.exists()) return
         try {
             val populated = db.read { connection ->
-                val sql = if (scope == null) {
-                    "SELECT COUNT(*) FROM $table"
+                if (isPopulated != null) {
+                    isPopulated(connection)
                 } else {
-                    "SELECT COUNT(*) FROM $table WHERE ${scope.first} = ?"
-                }
-                connection.prepareStatement(sql).use { statement ->
-                    if (scope != null) statement.setString(1, scope.second)
-                    statement.executeQuery().use { rs ->
-                        rs.next() && rs.getInt(1) > 0
+                    val sql = if (scope == null) {
+                        "SELECT COUNT(*) FROM $table"
+                    } else {
+                        "SELECT COUNT(*) FROM $table WHERE ${scope.first} = ?"
+                    }
+                    connection.prepareStatement(sql).use { statement ->
+                        if (scope != null) statement.setString(1, scope.second)
+                        statement.executeQuery().use { rs ->
+                            rs.next() && rs.getInt(1) > 0
+                        }
                     }
                 }
             }

@@ -213,6 +213,8 @@ class Diawars : JavaPlugin() {
         // overwrite good data, so a failed open aborts the enable instead.
         if (!openDatabase()) return
 
+        teamManager = TeamManager(this)
+
         store = Store(
             playerDiamondStore = PlayerDiamondStore(this),
             borderPreferencesStore = BorderPreferencesStore(this),
@@ -243,7 +245,6 @@ class Diawars : JavaPlugin() {
             playtimeStore = PlaytimeStore(this),
         )
 
-        teamManager = TeamManager(this)
         zoneManager = ZoneManager(this)
         borderManager = BorderManager(this)
         pvpManager = PvPManager(this)
