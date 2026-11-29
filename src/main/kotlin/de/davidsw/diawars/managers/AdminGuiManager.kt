@@ -354,7 +354,15 @@ class AdminGuiManager(private val plugin: Diawars) {
                 })
             }
         }
-        return JsonObject().apply { add("items", items) }
+        return JsonObject().apply {
+            add("items", items)
+            add("counts", JsonObject().apply {
+                addProperty("pending", plugin.eventManager.listByState(EventState.SUBMITTED).size)
+                addProperty("accepted", plugin.eventManager.listByState(EventState.ACCEPTED).size)
+                addProperty("active", plugin.eventManager.listByState(EventState.ACTIVE).size)
+                addProperty("past", plugin.eventManager.listPastEvents().size)
+            })
+        }
     }
 
     private fun buildImageOverview(): JsonObject {
