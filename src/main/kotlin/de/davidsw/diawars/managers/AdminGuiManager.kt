@@ -460,8 +460,8 @@ class AdminGuiManager(private val plugin: Diawars) {
         return when (parts.getOrNull(0)?.lowercase()) {
             "player" -> buildPlaytimePlayer(parts.getOrNull(1) ?: "")
             "top" -> buildPlaytimeTop(parts.getOrNull(1) ?: "total", parts.getOrNull(2)?.toIntOrNull() ?: 10)
-            "server" -> buildPlaytimeServer(parts.getOrNull(1)?.toIntOrNull() ?: 24)
-            else -> buildPlaytimeServer(24)
+            "server" -> buildPlaytimeServer(parts.getOrNull(1)?.toIntOrNull() ?: 1440)
+            else -> buildPlaytimeServer(1440)
         }
     }
 
@@ -505,15 +505,16 @@ class AdminGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildPlaytimeServer(hours: Int): JsonObject {
-        val windowHours = hours.coerceIn(1, 24 * 14)
+    private fun buildPlaytimeServer(minutes: Int): JsonObject {
+        val windowMinutes = minutes.coerceIn(5, 60 * 24 * 45) // 5 min .. 45 days
         val now = System.currentTimeMillis()
-        val since = now - windowHours * 3_600_000L
-        val samples = plugin.store.playtimeStore.getOnlineSamples(since)
+        val since = now - windowMinutes * 60_000L
+        val samples = plugin.store.playtimeStore.getOnlineSamples(since, 5000)
         val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
         return JsonObject().apply {
             addProperty("mode", "server")
-            addProperty("hours", windowHours)
+            addProperty("minutes", windowMinutes)
+            addProperty("hours", windowMinutes / 60)
             addProperty("current", current)
             addProperty("samplesCount", samples.size)
             if (samples.isNotEmpty()) {
@@ -521,14 +522,15 @@ class AdminGuiManager(private val plugin: Diawars) {
                 addProperty("max", samples.maxOf { it.onlineCount })
                 addProperty("avg", samples.map { it.onlineCount }.average())
             }
-            val recent = JsonArray()
-            samples.takeLast(12).forEach { sample ->
-                recent.add(JsonObject().apply {
+            val arr = JsonArray()
+            samples.forEach { sample ->
+                arr.add(JsonObject().apply {
                     addProperty("sampledAt", sample.sampledAt)
                     addProperty("onlineCount", sample.onlineCount)
                 })
             }
-            add("recent", recent)
+            add("samples", arr)
+            add("recent", arr) // compatibility
         }
     }
 
