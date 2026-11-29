@@ -23,6 +23,8 @@ class PlaytimeManager(private val plugin: Diawars) {
     companion object {
         /** Server -> client signal asking the client mod to open the playtime stats screen. */
         const val DIALOG_CHANNEL = "diawars:playtime_dialog"
+        /** Client -> server request to refresh the playtime stats screen. */
+        const val REQUEST_CHANNEL = "diawars:playtime_request"
     }
 
     private data class ActiveSession(
