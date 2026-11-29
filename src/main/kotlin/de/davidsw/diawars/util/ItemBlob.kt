@@ -17,7 +17,7 @@ object ItemBlob {
     private const val VERSION = 1
 
     fun encodeItem(item: ItemStack?): ByteArray? {
-        if (item == null) return null
+        if (item == null || item.isEmpty) return null
         return ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use { out ->
                 out.writeByte(VERSION)
@@ -55,7 +55,7 @@ object ItemBlob {
     }
 
     private fun DataOutputStream.writeItem(item: ItemStack?) {
-        if (item == null) {
+        if (item == null || item.isEmpty) {
             writeBoolean(false)
             return
         }
