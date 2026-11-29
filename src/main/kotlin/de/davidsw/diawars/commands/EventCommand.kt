@@ -46,7 +46,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
             "resume" -> respond(sender, plugin.eventManager.resumeBuilding(sender, args.getOrNull(1)))
 
-            "submit" -> respond(sender, plugin.eventManager.submitEvent(sender))
+            "submit" -> respond(sender, plugin.eventManager.submitEvent(sender, args.getOrNull(1)))
 
             "cancel" -> handleCancel(sender)
 
@@ -135,7 +135,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "<yellow>/event create <name></yellow><gray> - Neues Event erstellen</gray>",
             "<yellow>/event config <option></yellow><gray> - Event während des Bauens konfigurieren</gray>",
             "<yellow>/event resume [id]</yellow><gray> - Weiterbauen an einem deiner Events</gray>",
-            "<yellow>/event submit</yellow><gray> - Event zur Prüfung einreichen</gray>",
+            "<yellow>/event submit [id|all]</yellow><gray> - Event(s) zur Prüfung einreichen</gray>",
             "<yellow>/event cancel</yellow><gray> - Event abbrechen und löschen (Bestätigung nötig)</gray>",
             "<yellow>/event join <id></yellow><gray> - Aktivem Event beitreten</gray>",
             "<yellow>/event leave</yellow><gray> - Event verlassen</gray>",
@@ -338,6 +338,14 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                         .filter { it.state == EventState.BUILDING }
                         .map { it.id }
                         .filter { it.startsWith(args[1].lowercase()) }
+                }
+
+                "submit" -> {
+                    val player = sender as? Player ?: return emptyList()
+                    val ids = plugin.store.eventStore.getByCreator(player.uniqueId)
+                        .filter { it.state == EventState.BUILDING }
+                        .map { it.id }
+                    return (listOf("all") + ids).filter { it.startsWith(args[1].lowercase()) }
                 }
 
                 "list" -> {

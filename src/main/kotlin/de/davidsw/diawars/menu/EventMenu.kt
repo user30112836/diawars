@@ -70,11 +70,11 @@ class EventMenu(private val plugin: Diawars) {
         val session = plugin.eventManager.getSession(player.uniqueId)
         val ownEvents = plugin.store.eventStore.getByCreator(player.uniqueId)
         val buildingEvents = ownEvents.filter { it.state == EventState.BUILDING }
-        val submitted = ownEvents.firstOrNull { it.state == EventState.SUBMITTED }
+        val submittedEvents = ownEvents.filter { it.state == EventState.SUBMITTED }
         val isAdmin = player.hasPermission("diawars.admin")
 
-        populateActions(inv, player, session, buildingEvents, submitted)
-        populateStatus(inv, session, buildingEvents, submitted)
+        populateActions(inv, player, session, buildingEvents)
+        populateStatus(inv, session, buildingEvents, submittedEvents)
         populateActiveEvents(inv, player)
         populateUpcomingEvents(inv, player)
         if (isAdmin) populatePendingEvents(inv, player) else populateMyBuildingEvents(inv, player, buildingEvents)
@@ -85,9 +85,8 @@ class EventMenu(private val plugin: Diawars) {
         player: Player,
         session: EventManager.Session?,
         buildingEvents: List<GameEvent>,
-        submitted: GameEvent?,
     ) {
-        val canCreate = session == null && submitted == null
+        val canCreate = session == null
         inv.setItem(
             SLOT_CREATE, actionItem(
                 enabled = canCreate,
@@ -97,10 +96,7 @@ class EventMenu(private val plugin: Diawars) {
                     mm("<gray>Erstellt ein neues Event</gray>"),
                     mm(""),
                     mm("<yellow>Klicken zur Eingabe</yellow>"),
-                ) else when {
-                    session != null -> listOf(mm("<dark_gray>Du befindest dich bereits in einem Event</dark_gray>"))
-                    else -> listOf(mm("<dark_gray>Du hast bereits ein Event zur Prüfung eingereicht</dark_gray>"))
-                },
+                ) else listOf(mm("<dark_gray>Du befindest dich bereits in einem Event</dark_gray>")),
             )
         )
 
@@ -127,16 +123,23 @@ class EventMenu(private val plugin: Diawars) {
         )
 
         val canSubmit = session != null && session.mode == EventManager.SessionMode.BUILD
+        val otherBuildingCount = buildingEvents.count { session == null || it.id != session.eventId }
         inv.setItem(
             SLOT_SUBMIT, actionItem(
                 enabled = canSubmit,
                 material = Material.PAPER,
                 name = "<aqua><bold>Event einreichen</bold></aqua>",
-                lore = if (canSubmit) listOf(
-                    mm("<gray>Reicht dein Event zur Prüfung ein</gray>"),
-                    mm(""),
-                    mm("<yellow>Klicken zum Einreichen</yellow>"),
-                ) else listOf(mm("<dark_gray>Du baust gerade an keinem Event</dark_gray>")),
+                lore = if (canSubmit) {
+                    val lines = mutableListOf(
+                        mm("<gray>Reicht dein aktuelles Event zur Prüfung ein</gray>"),
+                        mm(""),
+                        mm("<yellow>Klicken zum Einreichen</yellow>"),
+                    )
+                    if (otherBuildingCount > 0) {
+                        lines += mm("<dark_gray>Alle einreichen: /event submit all</dark_gray>")
+                    }
+                    lines
+                } else listOf(mm("<dark_gray>Du baust gerade an keinem Event</dark_gray>")),
             )
         )
 
@@ -201,7 +204,7 @@ class EventMenu(private val plugin: Diawars) {
         inv: Inventory,
         session: EventManager.Session?,
         buildingEvents: List<GameEvent>,
-        submitted: GameEvent?,
+        submittedEvents: List<GameEvent>,
     ) {
         val lore = mutableListOf(
             mm("<gray>Sitzung: </gray><white>${sessionLabel(session)}</white>"),
@@ -213,7 +216,13 @@ class EventMenu(private val plugin: Diawars) {
             buildingEvents.take(5).forEach { lore += mm("<dark_gray>- </dark_gray><yellow>${it.id}</yellow> <white>${escape(it.name)}</white>") }
             if (buildingEvents.size > 5) lore += mm("<dark_gray>... und ${buildingEvents.size - 5} weitere</dark_gray>")
         }
-        if (submitted != null) lore += mm("<gray>Zur Prüfung eingereicht: </gray><gold>${escape(submitted.name)}</gold>")
+        if (submittedEvents.size == 1) {
+            lore += mm("<gray>Zur Prüfung eingereicht: </gray><gold>${escape(submittedEvents.first().name)}</gold>")
+        } else if (submittedEvents.size > 1) {
+            lore += mm("<gray>Zur Prüfung eingereicht: </gray><white>${submittedEvents.size} Events</white>")
+            submittedEvents.take(5).forEach { lore += mm("<dark_gray>- </dark_gray><yellow>${it.id}</yellow> <white>${escape(it.name)}</white>") }
+            if (submittedEvents.size > 5) lore += mm("<dark_gray>... und ${submittedEvents.size - 5} weitere</dark_gray>")
+        }
 
         inv.setItem(
             SLOT_STATUS, item(
@@ -388,10 +397,7 @@ class EventMenu(private val plugin: Diawars) {
     fun handleEventClick(player: Player, slot: Int, inv: Inventory) {
         when (slot) {
             SLOT_CREATE -> {
-                val ownEvents = plugin.store.eventStore.getByCreator(player.uniqueId)
-                val blocked = plugin.eventManager.getSession(player.uniqueId) != null ||
-                        ownEvents.any { it.state == EventState.SUBMITTED }
-                if (blocked) return
+                if (plugin.eventManager.getSession(player.uniqueId) != null) return
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.EVENT_CREATE)
             }
 

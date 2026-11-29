@@ -79,10 +79,7 @@ class EventManager(private val plugin: Diawars) {
         if (plugin.diamondLimitManager.countDiamonds(player) > limit) {
             return Result.Error("<red>Du hast zu viele Diamanten im Inventar!</red>")
         }
-        val alreadySubmitted = store.getByCreator(player.uniqueId).any { it.state == EventState.SUBMITTED }
-        if (alreadySubmitted) {
-            return Result.Error("<red>Du hast bereits ein Event zur Prüfung eingereicht! Warte, bis es geprüft wurde.</red>")
-        }
+
 
         val id = try {
             store.generateId(name)
@@ -160,23 +157,46 @@ class EventManager(private val plugin: Diawars) {
         return Result.Success("<green>Du bist zu deinem Event <gold>${escape(event.name)}</gold> zurückgekehrt.</green>")
     }
 
-    fun submitEvent(player: Player): Result {
+    fun submitEvent(player: Player, target: String? = null): Result {
         val session = sessions[player.uniqueId]
-            ?: return Result.Error("<red>Du befindest dich in keinem Event!</red>")
-        if (session.mode != SessionMode.BUILD) {
-            return Result.Error("<red>Du kannst nur ein Event einreichen, an dem du gerade baust!</red>")
+        val ownBuilding = store.getByCreator(player.uniqueId).filter { it.state == EventState.BUILDING }
+
+        val toSubmit: List<GameEvent> = when {
+            target.equals("all", ignoreCase = true) -> ownBuilding
+            target != null -> {
+                val event = ownBuilding.firstOrNull { it.id.equals(target, ignoreCase = true) }
+                    ?: return Result.Error("<red>Kein Event in Bearbeitung mit der ID <gold>${escape(target)}</gold> gefunden!</red>")
+                listOf(event)
+            }
+            session != null && session.mode == SessionMode.BUILD -> {
+                val event = store.getEvent(session.eventId)
+                    ?: return Result.Error("<red>Dieses Event existiert nicht mehr!</red>")
+                listOf(event)
+            }
+            session != null -> return Result.Error("<red>Du kannst nur ein Event einreichen, an dem du gerade baust!</red>")
+            else -> return Result.Error("<red>Du befindest dich in keinem Event! Nutze <yellow>/event submit <id|all></yellow> um ein Event einzureichen.</red>")
         }
-        val event = store.getEvent(session.eventId)
-            ?: return Result.Error("<red>Dieses Event existiert nicht mehr!</red>")
 
-        fightBlock(player, entering = false)?.let { return it }
+        if (toSubmit.isEmpty()) return Result.Error("<red>Du hast kein Event in Bearbeitung!</red>")
 
-        event.state = EventState.SUBMITTED
+        val submittingCurrent = session != null && session.mode == SessionMode.BUILD && toSubmit.any { it.id == session.eventId }
+        if (submittingCurrent) {
+            fightBlock(player, entering = false)?.let { return it }
+        }
+
+        toSubmit.forEach { it.state = EventState.SUBMITTED }
         store.markDirty()
 
-        leaveWorld(player)
+        if (submittingCurrent) {
+            leaveWorld(player)
+        }
 
-        return Result.Success("<green>Dein Event <gold>${escape(event.name)}</gold> wurde zur Prüfung eingereicht!</green>")
+        return if (toSubmit.size == 1) {
+            Result.Success("<green>Dein Event <gold>${escape(toSubmit.first().name)}</gold> wurde zur Prüfung eingereicht!</green>")
+        } else {
+            val names = toSubmit.joinToString("<gray>, </gray>") { "<gold>${escape(it.name)}</gold>" }
+            Result.Success("<green>${toSubmit.size} Events wurden zur Prüfung eingereicht: $names</green>")
+        }
     }
 
     fun cancelEvent(player: Player): Result {
