@@ -567,20 +567,26 @@ class MenuGuiManager(private val plugin: Diawars) {
                 if (plugin.lobbyManager.isInLobby(player.uniqueId)) {
                     if (plugin.lobbyManager.locked && !player.hasPermission("diawars.admin")) {
                         player.sendMessage(mm("<red>Die Lobby ist derzeit gesperrt! Du kannst sie nicht verlassen.</red>"))
+                        refresh(player, "main")
                     } else if (plugin.lobbyManager.leaveLobby(player)) {
                         player.sendMessage(mm("<green>Du hast die Lobby verlassen.</green>"))
+                        closeGui(player)
+                    } else {
+                        refresh(player, "main")
                     }
                 } else {
                     if (plugin.pvpManager.isInFight(player.uniqueId)) {
                         val remaining = plugin.pvpManager.fightTimeRemainingText(player.uniqueId)
                         player.sendMessage(mm("<red>Du kannst die Lobby nicht während eines Kampfes betreten!</red>\n\n<gray>Verbleibende Zeit:</gray> <yellow>$remaining</yellow>"))
+                        refresh(player, "main")
                     } else if (plugin.lobbyManager.sendToLobby(player)) {
                         player.sendMessage(mm("<green>Willkommen in der Lobby!</green>"))
+                        closeGui(player)
                     } else {
                         player.sendMessage(mm("<red>Die Lobby konnte nicht geladen werden!</red>"))
+                        refresh(player, "main")
                     }
                 }
-                refresh(player, "main")
             }
             "settings" -> openGui(player, "settings")
             "vault" -> openGui(player, "vault")
@@ -614,7 +620,10 @@ class MenuGuiManager(private val plugin: Diawars) {
                 refresh(player, "toggles")
             }
             "selfkill" -> {
-                if (!plugin.pvpManager.isInFight(player.uniqueId)) player.health = 0.0
+                if (!plugin.pvpManager.isInFight(player.uniqueId)) {
+                    player.health = 0.0
+                    closeGui(player)
+                }
             }
             "nightvision" -> {
                 val next = plugin.nightVisionManager.toggle(player)
@@ -629,11 +638,16 @@ class MenuGuiManager(private val plugin: Diawars) {
                 val item = player.inventory.itemInMainHand
                 when (item.type) {
                     in de.davidsw.diawars.util.MaterialSets.SHULKER_BOXES -> {
-                        if (!plugin.shulkerAccessManager.openHeldShulker(player)) {
+                        if (plugin.shulkerAccessManager.openHeldShulker(player)) {
+                            closeGui(player)
+                        } else {
                             player.sendMessage(mm("<red>Diese Shulker-Box konnte nicht geöffnet werden!</red>"))
                         }
                     }
-                    org.bukkit.Material.ENDER_CHEST -> plugin.shulkerAccessManager.openHeldEnderChest(player)
+                    org.bukkit.Material.ENDER_CHEST -> {
+                        plugin.shulkerAccessManager.openHeldEnderChest(player)
+                        closeGui(player)
+                    }
                     else -> player.sendMessage(mm("<red>Du musst eine Shulker-Box oder eine Enderkiste in der Hand haben!</red>"))
                 }
             }
@@ -942,6 +956,11 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun refresh(player: Player, section: String, filter: String = "") {
         sendData(player, section, filter, buildSection(player, section, filter))
+    }
+
+    private fun closeGui(player: Player) {
+        val payload = JsonObject().apply { addProperty("screen", "close") }
+        send(player, MenuModListener.OPEN_CHANNEL, payload)
     }
 
     private fun sendData(player: Player, section: String, filter: String, data: JsonObject) {
