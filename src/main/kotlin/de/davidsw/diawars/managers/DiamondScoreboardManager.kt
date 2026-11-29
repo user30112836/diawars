@@ -68,7 +68,23 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         }
         val teamLabel = team.displayName
 
-        player.playerListName(mm("<$teamColor>[$teamLabel]</$teamColor> <$playerColor>${player.name}</$playerColor> <aqua>$playerDiamonds</aqua>"))
+        val suffix = eventWorldTabSuffix(player.world.name) ?: "<aqua>$playerDiamonds</aqua>"
+        player.playerListName(mm("<$teamColor>[$teamLabel]</$teamColor> <$playerColor>${player.name}</$playerColor> $suffix"))
+    }
+
+    private fun eventWorldTabSuffix(worldName: String): String? {
+        val event = plugin.store.eventStore.getByWorld(worldName) ?: return null
+        val color = when (event.state) {
+            de.davidsw.diawars.stores.EventState.BUILDING -> "yellow"
+            de.davidsw.diawars.stores.EventState.ACTIVE -> "green"
+            de.davidsw.diawars.stores.EventState.SUBMITTED -> "gray"
+            de.davidsw.diawars.stores.EventState.REJECTED,
+            de.davidsw.diawars.stores.EventState.ACCEPTED,
+            de.davidsw.diawars.stores.EventState.ENDED -> "gray"
+        }
+        val name = event.name
+        val displayName = if (name.length > 15) name.take(12) + "..." else name
+        return "<$color>${de.davidsw.diawars.util.MiniMessageHelper.escape(displayName)}</$color>"
     }
 
     private fun updateSidebar(player: Player) {
