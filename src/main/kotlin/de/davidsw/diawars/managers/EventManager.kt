@@ -239,8 +239,8 @@ class EventManager(private val plugin: Diawars) {
         }
         fightBlock(admin, entering = true)?.let { return it }
         val event = store.getEvent(id) ?: return Result.Error("<red>Unbekanntes Event!</red>")
-        if (event.state != EventState.SUBMITTED) {
-            return Result.Error("<red>Dieses Event wartet nicht auf eine Prüfung!</red>")
+        if (event.state != EventState.SUBMITTED && event.state != EventState.ACCEPTED) {
+            return Result.Error("<red>Dieses Event kann gerade nicht geprüft werden!</red>")
         }
 
         val world = getWorld(event.worldName)
@@ -289,11 +289,13 @@ class EventManager(private val plugin: Diawars) {
 
     fun rejectEvent(id: String, reason: String): Result {
         val event = store.getEvent(id) ?: return Result.Error("<red>Unbekanntes Event!</red>")
-        if (event.state != EventState.SUBMITTED) {
-            return Result.Error("<red>Dieses Event wartet nicht auf eine Prüfung!</red>")
+        if (event.state != EventState.SUBMITTED && event.state != EventState.ACCEPTED) {
+            return Result.Error("<red>Dieses Event kann gerade nicht abgelehnt werden!</red>")
         }
 
         event.state = EventState.BUILDING
+        event.startTime = 0L
+        event.endTime = 0L
         store.markDirty()
 
         plugin.messageManager.sendOrQueue(
