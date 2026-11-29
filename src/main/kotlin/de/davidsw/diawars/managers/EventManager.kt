@@ -79,11 +79,9 @@ class EventManager(private val plugin: Diawars) {
         if (plugin.diamondLimitManager.countDiamonds(player) > limit) {
             return Result.Error("<red>Du hast zu viele Diamanten im Inventar!</red>")
         }
-        val alreadyOpen = store.getByCreator(player.uniqueId).any {
-            it.state == EventState.BUILDING || it.state == EventState.SUBMITTED
-        }
-        if (alreadyOpen) {
-            return Result.Error("<red>Du hast bereits ein Event in Bearbeitung oder zur Prüfung eingereicht!</red>")
+        val alreadySubmitted = store.getByCreator(player.uniqueId).any { it.state == EventState.SUBMITTED }
+        if (alreadySubmitted) {
+            return Result.Error("<red>Du hast bereits ein Event zur Prüfung eingereicht! Warte, bis es geprüft wurde.</red>")
         }
 
         val id = try {
@@ -117,7 +115,7 @@ class EventManager(private val plugin: Diawars) {
         return Result.Success("<green>Event <gold>${escape(name)}</gold> wurde erstellt! Du wurdest in die Event-Welt teleportiert.</green>")
     }
 
-    fun resumeBuilding(player: Player): Result {
+    fun resumeBuilding(player: Player, eventId: String? = null): Result {
         if (sessions.containsKey(player.uniqueId)) {
             return Result.Error("<red>Du befindest dich bereits in einem Event!</red>")
         }
@@ -126,8 +124,18 @@ class EventManager(private val plugin: Diawars) {
         if (plugin.diamondLimitManager.countDiamonds(player) > limit) {
             return Result.Error("<red>Du hast zu viele Diamanten im Inventar!</red>")
         }
-        val event = store.getByCreator(player.uniqueId).firstOrNull { it.state == EventState.BUILDING }
-            ?: return Result.Error("<red>Du hast kein Event in Bearbeitung!</red>")
+        val building = store.getByCreator(player.uniqueId).filter { it.state == EventState.BUILDING }
+        val event = when {
+            building.isEmpty() -> return Result.Error("<red>Du hast kein Event in Bearbeitung!</red>")
+            eventId != null -> building.firstOrNull { it.id.equals(eventId, ignoreCase = true) }
+                ?: return Result.Error("<red>Kein Event in Bearbeitung mit der ID <gold>${escape(eventId)}</gold> gefunden!</red>")
+            building.size == 1 -> building.first()
+            else -> return Result.Error(
+                "<red>Du hast mehrere Events in Bearbeitung. Bitte gib eine ID an:</red>\n" +
+                    building.joinToString("\n") { "<gray>- <yellow>${it.id}</yellow> <white>${escape(it.name)}</white></gray>" } +
+                    "\n<gray>Nutze <yellow>/event resume <id></yellow></gray>"
+            )
+        }
 
         val world = getWorld(event.worldName)
             ?: WorldCreator(event.worldName).createWorld()
@@ -271,7 +279,7 @@ class EventManager(private val plugin: Diawars) {
         plugin.messageManager.sendOrQueue(
             event.creator,
             "<red>Dein Event <gold>${escape(event.name)}</gold> wurde abgelehnt: <white>${escape(reason)}</white></red>\n" +
-                    "<gray>Nutze <yellow>/event resume</yellow> um weiterzubauen und es erneut einzureichen.</gray>"
+                    "<gray>Nutze <yellow>/event resume ${event.id}</yellow> um weiterzubauen und es erneut einzureichen.</gray>"
         )
 
         return Result.Success("<yellow>Event <gold>${escape(event.name)}</gold> wurde abgelehnt und zurück in die Bearbeitung versetzt.</yellow>")
@@ -298,11 +306,11 @@ class EventManager(private val plugin: Diawars) {
             plugin.messageManager.sendOrQueue(
                 event.creator,
                 "<green>Dein Event <gold>${escape(event.name)}</gold> wurde von einem Admin zurück in die Bearbeitung versetzt! " +
-                        "Nutze <yellow>/event resume</yellow> um weiterzubauen.</green>"
+                        "Nutze <yellow>/event resume ${event.id}</yellow> um weiterzubauen.</green>"
             )
             return Result.Success(
                 "<green>Event <gold>${escape(event.name)}</gold> wurde zurück in die Bearbeitung versetzt. " +
-                        "Der Ersteller kann mit <yellow>/event resume</yellow> weiterbauen.</green>"
+                        "Der Ersteller kann mit <yellow>/event resume ${event.id}</yellow> weiterbauen.</green>"
             )
         }
 

@@ -44,7 +44,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 respond(sender, plugin.eventManager.createEvent(sender, args.slice(1 until args.size).joinToString(" ")))
             }
 
-            "resume" -> respond(sender, plugin.eventManager.resumeBuilding(sender))
+            "resume" -> respond(sender, plugin.eventManager.resumeBuilding(sender, args.getOrNull(1)))
 
             "submit" -> respond(sender, plugin.eventManager.submitEvent(sender))
 
@@ -134,7 +134,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "<gold>=== Event-Befehle ===</gold>",
             "<yellow>/event create <name></yellow><gray> - Neues Event erstellen</gray>",
             "<yellow>/event config <option></yellow><gray> - Event während des Bauens konfigurieren</gray>",
-            "<yellow>/event resume</yellow><gray> - Weiterbauen an deinem Event</gray>",
+            "<yellow>/event resume [id]</yellow><gray> - Weiterbauen an einem deiner Events</gray>",
             "<yellow>/event submit</yellow><gray> - Event zur Prüfung einreichen</gray>",
             "<yellow>/event cancel</yellow><gray> - Event abbrechen und löschen (Bestätigung nötig)</gray>",
             "<yellow>/event join <id></yellow><gray> - Aktivem Event beitreten</gray>",
@@ -331,6 +331,14 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             when (args[0].lowercase()) {
                 "join" -> return plugin.eventManager.listByState(EventState.ACTIVE).map { it.id }
                     .filter { it.startsWith(args[1].lowercase()) }
+
+                "resume" -> {
+                    val player = sender as? Player ?: return emptyList()
+                    return plugin.store.eventStore.getByCreator(player.uniqueId)
+                        .filter { it.state == EventState.BUILDING }
+                        .map { it.id }
+                        .filter { it.startsWith(args[1].lowercase()) }
+                }
 
                 "list" -> {
                     return listOf("accepted", "active")
