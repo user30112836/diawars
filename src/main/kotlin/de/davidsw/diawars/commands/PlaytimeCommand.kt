@@ -14,9 +14,7 @@ class PlaytimeCommand(private val plugin: Diawars) : CommandExecutor {
             return true
         }
 
-        plugin.playtimeManager.formatPlayerStats(sender.uniqueId, sender.name).forEach {
-            sender.sendMessage(mm(it))
-        }
+        plugin.playtimeManager.openStats(sender)
         return true
     }
 }

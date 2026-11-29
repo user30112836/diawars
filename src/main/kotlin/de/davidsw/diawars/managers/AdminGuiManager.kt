@@ -167,6 +167,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "players" -> buildPlayers()
         "pvp" -> buildPvp()
         "eventids" -> buildEventIds()
+        "playtime" -> buildPlaytime(filter)
         else -> null
     }
 
@@ -444,5 +445,122 @@ class AdminGuiManager(private val plugin: Diawars) {
                 })
             }
         return JsonObject().apply { add("items", items) }
+    }
+
+    private fun buildPlaytime(filter: String): JsonObject {
+        val parts = filter.split(":", limit = 3)
+        return when (parts.getOrNull(0)?.lowercase()) {
+            "player" -> buildPlaytimePlayer(parts.getOrNull(1) ?: "")
+            "top" -> buildPlaytimeTop(parts.getOrNull(1) ?: "total", parts.getOrNull(2)?.toIntOrNull() ?: 10)
+            "server" -> buildPlaytimeServer(parts.getOrNull(1)?.toIntOrNull() ?: 24)
+            else -> buildPlaytimeServer(24)
+        }
+    }
+
+    private fun buildPlaytimePlayer(raw: String): JsonObject {
+        val target = resolveKnownPlayer(raw)
+            ?: return JsonObject().apply { addProperty("error", "Dieser Spieler ist unbekannt!") }
+        val name = target.name ?: raw
+        val uuid = target.uniqueId
+        val now = System.currentTimeMillis()
+        val totals = plugin.playtimeManager.getLiveTotals(uuid, now)
+        val current = plugin.playtimeManager.getCurrentLoginDuration(uuid, now)
+        val last = plugin.store.playtimeStore.getLastLogin(uuid)
+        val longest = plugin.store.playtimeStore.getLongestLogin(uuid)
+        val liveLongest = maxOf(longest?.durationMs ?: 0L, current ?: 0L)
+
+        return JsonObject().apply {
+            addProperty("mode", "player")
+            addProperty("name", name)
+            addProperty("uuid", uuid.toString())
+            addProperty("totalMs", totals.values.sum())
+            add("categories", JsonObject().apply {
+                de.davidsw.diawars.stores.PlaytimeCategory.entries.forEach { cat ->
+                    addProperty(cat.name, totals[cat] ?: 0L)
+                }
+            })
+            if (current != null) addProperty("currentMs", current) else add("currentMs", null)
+            addProperty("longestMs", liveLongest)
+            plugin.playtimeManager.getActiveWorld(uuid)?.let { addProperty("currentWorld", it) }
+            plugin.playtimeManager.getActiveCategory(uuid)?.let { addProperty("currentCategory", it.name) }
+            if (last != null) {
+                add("last", JsonObject().apply {
+                    addProperty("startedAt", last.startedAt)
+                    addProperty("durationMs", last.durationMs)
+                })
+            }
+            val recent = JsonArray()
+            plugin.store.playtimeStore.getRecentLogins(uuid, 5).forEach { login ->
+                recent.add(JsonObject().apply {
+                    addProperty("startedAt", login.startedAt)
+                    addProperty("durationMs", login.durationMs)
+                })
+            }
+            add("recent", recent)
+        }
+    }
+
+    private fun buildPlaytimeTop(kind: String, limit: Int): JsonObject {
+        val cap = limit.coerceIn(1, 50)
+        val entries = when (kind.lowercase()) {
+            "longest", "laengste" -> plugin.playtimeManager.topLongestEntries(cap)
+            "last", "letzte" -> plugin.playtimeManager.topLastEntries(cap)
+            else -> plugin.playtimeManager.topTotalEntries(cap)
+        }
+        val kindNorm = when (kind.lowercase()) {
+            "longest", "laengste" -> "longest"
+            "last", "letzte" -> "last"
+            else -> "total"
+        }
+        return JsonObject().apply {
+            addProperty("mode", "top")
+            addProperty("kind", kindNorm)
+            addProperty("limit", cap)
+            val items = JsonArray()
+            entries.forEach { entry ->
+                items.add(JsonObject().apply {
+                    addProperty("uuid", entry.player.toString())
+                    addProperty("name", plugin.server.getOfflinePlayer(entry.player).name ?: entry.player.toString().substring(0, 8))
+                    addProperty("value", entry.value)
+                    entry.detail?.let { addProperty("detail", it) }
+                })
+            }
+            add("items", items)
+        }
+    }
+
+    private fun buildPlaytimeServer(hours: Int): JsonObject {
+        val windowHours = hours.coerceIn(1, 24 * 14)
+        val now = System.currentTimeMillis()
+        val since = now - windowHours * 3_600_000L
+        val samples = plugin.store.playtimeStore.getOnlineSamples(since)
+        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
+        return JsonObject().apply {
+            addProperty("mode", "server")
+            addProperty("hours", windowHours)
+            addProperty("current", current)
+            addProperty("samplesCount", samples.size)
+            if (samples.isNotEmpty()) {
+                addProperty("min", samples.minOf { it.onlineCount })
+                addProperty("max", samples.maxOf { it.onlineCount })
+                addProperty("avg", samples.map { it.onlineCount }.average())
+            }
+            val recent = JsonArray()
+            samples.takeLast(12).forEach { sample ->
+                recent.add(JsonObject().apply {
+                    addProperty("sampledAt", sample.sampledAt)
+                    addProperty("onlineCount", sample.onlineCount)
+                })
+            }
+            add("recent", recent)
+        }
+    }
+
+    private fun resolveKnownPlayer(name: String): org.bukkit.OfflinePlayer? {
+        if (name.isBlank()) return null
+        plugin.server.getPlayerExact(name)?.let { return it }
+        val cached = plugin.server.getOfflinePlayerIfCached(name) ?: return null
+        if (!cached.hasPlayedBefore() && !cached.isOnline) return null
+        return cached
     }
 }

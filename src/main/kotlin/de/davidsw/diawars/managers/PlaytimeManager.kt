@@ -1,11 +1,16 @@
 package de.davidsw.diawars.managers
 
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.PlaytimeCategory
 import de.davidsw.diawars.stores.PlaytimeLogin
 import de.davidsw.diawars.stores.PlaytimeOnlineSample
 import de.davidsw.diawars.stores.PlaytimeTopEntry
+import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.MiniMessageHelper.escape
+import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
 import java.time.Instant
 import java.time.ZoneId
@@ -14,6 +19,11 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class PlaytimeManager(private val plugin: Diawars) {
+    companion object {
+        /** Server -> client signal asking the client mod to open the playtime stats screen. */
+        const val DIALOG_CHANNEL = "diawars:playtime_dialog"
+    }
+
     private data class ActiveSession(
         val loginAt: Long,
         var segmentCategory: PlaytimeCategory,
@@ -220,42 +230,100 @@ class PlaytimeManager(private val plugin: Diawars) {
         return lines
     }
 
-    fun formatTopOverall(limit: Int = 10): List<String> {
-        val entries = mergeTopWithActive(
-            dbEntries = store.getTopByTotal(limit),
-            activeValue = { uuid, _ -> getLiveTotalMs(uuid) },
-        ).take(limit)
-        return formatTopList("Gesamtspielzeit", entries) { formatDuration(it.value) }
+    /**
+     * Opens the playtime stats in the client mod when available, otherwise
+     * falls back to chat (Bedrock players and mod-less admins).
+     */
+    fun openStats(player: Player) {
+        if (BedrockUtil.isBedrock(player) || DIALOG_CHANNEL !in player.listeningPluginChannels) {
+            formatPlayerStats(player.uniqueId, player.name).forEach { player.sendMessage(mm(it)) }
+            return
+        }
+        try {
+            val json = buildStatsJson(player.uniqueId, player.name)
+            player.sendPluginMessage(plugin, DIALOG_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(json.toString()))
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not open playtime dialog for ${player.name}: ${e.message}")
+            formatPlayerStats(player.uniqueId, player.name).forEach { player.sendMessage(mm(it)) }
+        }
     }
 
-    fun formatTopLongestSession(limit: Int = 10): List<String> {
-        val entries = mergeTopWithActive(
-            dbEntries = store.getTopByLongestSession(limit),
-            activeValue = { uuid, now -> maxOf(store.getLongestLogin(uuid)?.durationMs ?: 0L, getCurrentLoginDuration(uuid, now) ?: 0L) },
-        ).take(limit)
-        return formatTopList("Längste Sitzung", entries) { formatDuration(it.value) }
+    private fun buildStatsJson(playerId: UUID, name: String): JsonObject {
+        val now = System.currentTimeMillis()
+        val totals = getLiveTotals(playerId, now)
+        val total = totals.values.sum()
+        val current = getCurrentLoginDuration(playerId, now)
+        val last = store.getLastLogin(playerId)
+        val longest = store.getLongestLogin(playerId)
+        val liveLongest = maxOf(longest?.durationMs ?: 0L, current ?: 0L)
+
+        return JsonObject().apply {
+            addProperty("name", name)
+            addProperty("totalMs", total)
+            add("categories", JsonObject().apply {
+                for (category in PlaytimeCategory.entries) {
+                    addProperty(category.name, totals[category] ?: 0L)
+                }
+            })
+            if (current != null) addProperty("currentMs", current) else add("currentMs", null)
+            addProperty("longestMs", liveLongest)
+            val world = getActiveWorld(playerId)
+            val category = getActiveCategory(playerId)
+            if (world != null) addProperty("currentWorld", world)
+            if (category != null) addProperty("currentCategory", category.name)
+            if (last != null) {
+                add("last", JsonObject().apply {
+                    addProperty("startedAt", last.startedAt)
+                    addProperty("durationMs", last.durationMs)
+                })
+            }
+            val recent = JsonArray()
+            for (login in store.getRecentLogins(playerId, 5)) {
+                recent.add(JsonObject().apply {
+                    addProperty("startedAt", login.startedAt)
+                    addProperty("durationMs", login.durationMs)
+                })
+            }
+            add("recent", recent)
+        }
     }
 
-    fun formatTopLastSession(limit: Int = 10): List<String> {
+    fun topTotalEntries(limit: Int = 10): List<PlaytimeTopEntry> = mergeTopWithActive(
+        dbEntries = store.getTopByTotal(limit),
+        activeValue = { uuid, _ -> getLiveTotalMs(uuid) },
+    ).take(limit.coerceIn(1, 100))
+
+    fun topLongestEntries(limit: Int = 10): List<PlaytimeTopEntry> = mergeTopWithActive(
+        dbEntries = store.getTopByLongestSession(limit),
+        activeValue = { uuid, now -> maxOf(store.getLongestLogin(uuid)?.durationMs ?: 0L, getCurrentLoginDuration(uuid, now) ?: 0L) },
+    ).take(limit.coerceIn(1, 100))
+
+    fun topLastEntries(limit: Int = 10): List<PlaytimeTopEntry> {
+        val cap = limit.coerceIn(1, 100)
         val now = System.currentTimeMillis()
         val byPlayer = linkedMapOf<UUID, PlaytimeTopEntry>()
-        for (entry in store.getTopByLastSession(limit)) {
-            byPlayer[entry.player] = entry
-        }
+        for (entry in store.getTopByLastSession(cap)) byPlayer[entry.player] = entry
         for ((uuid, session) in active) {
             val current = (now - session.loginAt).coerceAtLeast(0L)
-            val existing = byPlayer[uuid]
-            val existingStart = existing?.detail?.toLongOrNull() ?: Long.MIN_VALUE
+            val existingStart = byPlayer[uuid]?.detail?.toLongOrNull() ?: Long.MIN_VALUE
             if (session.loginAt >= existingStart) {
                 byPlayer[uuid] = PlaytimeTopEntry(uuid, current, session.loginAt.toString())
             }
         }
-        val entries = byPlayer.values.sortedByDescending { it.detail?.toLongOrNull() ?: Long.MIN_VALUE }.take(limit)
-        return formatTopList("Letzte Sitzung", entries) { entry ->
+        return byPlayer.values.sortedByDescending { it.detail?.toLongOrNull() ?: Long.MIN_VALUE }.take(cap)
+    }
+
+    fun formatTopOverall(limit: Int = 10): List<String> =
+        formatTopList("Gesamtspielzeit", topTotalEntries(limit)) { formatDuration(it.value) }
+
+    fun formatTopLongestSession(limit: Int = 10): List<String> =
+        formatTopList("Längste Sitzung", topLongestEntries(limit)) { formatDuration(it.value) }
+
+    fun formatTopLastSession(limit: Int = 10): List<String> =
+        formatTopList("Letzte Sitzung", topLastEntries(limit)) { entry ->
             val start = entry.detail?.toLongOrNull()
             formatDuration(entry.value) + if (start != null) " (${formatTimestamp(start)})" else ""
         }
-    }
 
     private fun mergeTopWithActive(
         dbEntries: List<PlaytimeTopEntry>,

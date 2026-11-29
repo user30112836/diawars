@@ -348,6 +348,7 @@ class Diawars : JavaPlugin() {
         server.messenger.registerOutgoingPluginChannel(this, ReportManager.SHOT_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ReportManager.DIALOG_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ModWhitelistManager.DIALOG_CHANNEL)
+        server.messenger.registerOutgoingPluginChannel(this, PlaytimeManager.DIALOG_CHANNEL)
         server.messenger.registerIncomingPluginChannel(
             this,
             ModWhitelistManager.REQUEST_CHANNEL,

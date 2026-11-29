@@ -292,9 +292,7 @@ class MainMenu(private val plugin: Diawars) {
 
             BUTTON_PLAYTIME -> {
                 player.closeInventory()
-                plugin.playtimeManager.formatPlayerStats(player.uniqueId, player.name).forEach {
-                    player.sendMessage(mm(it))
-                }
+                plugin.playtimeManager.openStats(player)
             }
 
             BUTTON_MODS -> {
