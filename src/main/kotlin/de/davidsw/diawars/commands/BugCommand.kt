@@ -29,7 +29,7 @@ class BugCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter {
         when (args[0].lowercase()) {
             "report" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /bug report \\<beschreibung\\></red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /bug report \\<beschreibung></red>"))
                     return true
                 }
                 respond(sender, plugin.bugManager.reportBug(sender, args.slice(1 until args.size).joinToString(" ")))

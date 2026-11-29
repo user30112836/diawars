@@ -20,7 +20,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
         args: Array<out String>
     ): Boolean {
         if (args.isEmpty()) {
-            sender.sendMessage(mm("<gray>Verwendung: /teamzones \\<|info|border\\></gray>"))
+            sender.sendMessage(mm("<gray>Verwendung: /teamzones \\<|info|border></gray>"))
             return true
         }
 
@@ -78,7 +78,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
             }
 
             else -> {
-                sender.sendMessage(mm("<red>Unbekannter Befehl. Verwendung: /teamzones \\<reload|info\\></red>"))
+                sender.sendMessage(mm("<red>Unbekannter Befehl. Verwendung: /teamzones \\<reload|info></red>"))
             }
         }
 
@@ -89,10 +89,10 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
         if (args.size < 2) {
             val message = mm("""
                 <gold>=== Border Einstellungen ===</gold>
-                <gray>/teamzones border \<on|off\> - Border aktivieren/deaktivieren</gray>
-                <gray>/teamzones border type \<typ\> - Partikel-Typ ändern</gray>
-                <gray>/teamzones border color \<farbe\> - Farbe ändern</gray>
-                <gray>/teamzones border distance \<zahl\> - Sichtweite ändern</gray>
+                <gray>/teamzones border \<on|off> - Border aktivieren/deaktivieren</gray>
+                <gray>/teamzones border type \<typ> - Partikel-Typ ändern</gray>
+                <gray>/teamzones border color \<farbe> - Farbe ändern</gray>
+                <gray>/teamzones border distance \<zahl> - Sichtweite ändern</gray>
                 <gray>/teamzones border reset - Auf Standard zurücksetzen</gray>
                 <gray>/teamzones border info - Aktuelle Einstellungen</gray>
             """.trimIndent())
@@ -115,7 +115,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
             "type", "particle" -> {
                 if (args.size < 3) {
-                    player.sendMessage(mm("<red>Verwendung: /teamzones border type \\<REDSTONE|FLAME|GLOW|END_ROD|BARRIER|SOUL|ENCHANT|PORTAL|HEART\\></red>"))
+                    player.sendMessage(mm("<red>Verwendung: /teamzones border type \\<REDSTONE|FLAME|GLOW|END_ROD|BARRIER|SOUL|ENCHANT|PORTAL|HEART></red>"))
                     return
                 }
 
@@ -130,7 +130,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
             "color", "colour" -> {
                 if (args.size < 3) {
-                    player.sendMessage(mm("<red>Verwendung: /teamzones border color \\<RED|BLUE|GREEN|YELLOW|ORANGE|PURPLE|WHITE|AQUA|R,G,B\\></red>"))
+                    player.sendMessage(mm("<red>Verwendung: /teamzones border color \\<RED|BLUE|GREEN|YELLOW|ORANGE|PURPLE|WHITE|AQUA|R,G,B></red>"))
                     return
                 }
 
@@ -147,7 +147,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
             "distance", "render" -> {
                 if (args.size < 3) {
-                    player.sendMessage(mm("<red>Verwendung: /teamzones border distance \\<8-64\\></red>"))
+                    player.sendMessage(mm("<red>Verwendung: /teamzones border distance \\<8-64></red>"))
                     return
                 }
 
@@ -162,7 +162,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
             "density" -> {
                 if (args.size < 3) {
-                    player.sendMessage(mm("<red>Verwendung: /teamzones border density \\<1-8|horizontal|vertical\\> [\\<1-8\\>]"))
+                    player.sendMessage(mm("<red>Verwendung: /teamzones border density \\<1-8|horizontal|vertical> [\\<1-8>]"))
                     player.sendMessage(mm("<dark_gray>1 = sehr dicht, 8 = sehr dünn</dark_gray>"))
                     return
                 }
@@ -196,7 +196,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
             "amount", "count" -> {
                 if (args.size < 3) {
-                    player.sendMessage(mm("<red>Verwendung: /teamzones border amount \\<1-10\\></red>"))
+                    player.sendMessage(mm("<red>Verwendung: /teamzones border amount \\<1-10></red>"))
                     return
                 }
                 val amount = args[2].toIntOrNull()

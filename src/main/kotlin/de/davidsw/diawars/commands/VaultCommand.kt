@@ -88,7 +88,7 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
     private fun handleInvite(player: Player, args: Array<out String>) {
         if (args.size < 2) {
-            player.sendMessage(mm("<red>Verwendung: /vault invite \\<spieler\\></red>"))
+            player.sendMessage(mm("<red>Verwendung: /vault invite \\<spieler></red>"))
             return
         }
         val claims = plugin.store.vaultClaimStore
@@ -128,7 +128,7 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
     private fun handleBan(player: Player, args: Array<out String>) {
         if (args.size < 2) {
-            player.sendMessage(mm("<red>Verwendung: /vault ban \\<spieler\\></red>"))
+            player.sendMessage(mm("<red>Verwendung: /vault ban \\<spieler></red>"))
             return
         }
         val claims = plugin.store.vaultClaimStore
@@ -243,8 +243,8 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             
             <yellow>/vault claim</yellow><gray> - Vault in der Nähe beanspruchen</gray>
             <yellow>/vault unclaim</yellow><gray> - Dein Vault freigeben</gray>
-            <yellow>/vault invite \<spieler\></yellow><gray> - Teammitglied einladen</gray>
-            <yellow>/vault ban \<spieler\></yellow><gray> - Einladung entfernen</gray>
+            <yellow>/vault invite \<spieler></yellow><gray> - Teammitglied einladen</gray>
+            <yellow>/vault ban \<spieler></yellow><gray> - Einladung entfernen</gray>
             <yellow>/vault info</yellow><gray> - Deinen Vault-Status anzeigen</gray>
             <yellow>/vault list</yellow><gray> - Alle Vaults auflisten</gray>
         """.trimIndent())
