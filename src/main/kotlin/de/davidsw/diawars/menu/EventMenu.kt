@@ -9,7 +9,6 @@ import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MenuUtils.item
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
-import de.davidsw.diawars.util.PlayerNameCache
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
@@ -40,7 +39,6 @@ class EventMenu(private val plugin: Diawars) {
     // inventory still map to the right GameEvent
     private val activeEventsCache = mutableMapOf<UUID, List<GameEvent>>()
     private val upcomingEventsCache = mutableMapOf<UUID, List<GameEvent>>()
-    private val pendingEventsCache = mutableMapOf<UUID, List<GameEvent>>()
     private val buildingEventsCache = mutableMapOf<UUID, List<GameEvent>>()
 
     // Millis of the last cancel click; the deletion only runs on a confirming
@@ -51,7 +49,6 @@ class EventMenu(private val plugin: Diawars) {
     fun clearCache(playerId: UUID) {
         activeEventsCache.remove(playerId)
         upcomingEventsCache.remove(playerId)
-        pendingEventsCache.remove(playerId)
         buildingEventsCache.remove(playerId)
         cancelArmedAt.remove(playerId)
     }
@@ -71,13 +68,11 @@ class EventMenu(private val plugin: Diawars) {
         val ownEvents = plugin.store.eventStore.getByCreator(player.uniqueId)
         val buildingEvents = ownEvents.filter { it.state == EventState.BUILDING }
         val submittedEvents = ownEvents.filter { it.state == EventState.SUBMITTED }
-        val isAdmin = player.hasPermission("diawars.admin")
-
         populateActions(inv, player, session, buildingEvents)
         populateStatus(inv, session, buildingEvents, submittedEvents)
         populateActiveEvents(inv, player)
         populateUpcomingEvents(inv, player)
-        if (isAdmin) populatePendingEvents(inv, player) else populateMyBuildingEvents(inv, player, buildingEvents)
+        populateMyBuildingEvents(inv, player, buildingEvents)
     }
 
     private fun populateActions(
@@ -312,49 +307,6 @@ class EventMenu(private val plugin: Diawars) {
         }
     }
 
-    private fun populatePendingEvents(inv: Inventory, player: Player) {
-        val pending = plugin.eventManager.listByState(EventState.SUBMITTED)
-        pendingEventsCache[player.uniqueId] = pending
-
-        if (pending.isEmpty()) {
-            inv.setItem(
-                PENDING_SLOTS[0], item(
-                    material = Material.GRAY_DYE,
-                    name = mm("<gray>Keine Events zur Prüfung</gray>"),
-                )
-            )
-            return
-        }
-
-        val shown = pending.take(if (pending.size > PENDING_SLOTS.size) PENDING_SLOTS.size - 1 else PENDING_SLOTS.size)
-        shown.forEachIndexed { index, event ->
-            val creatorName = PlayerNameCache.nameOf(event.creator)
-            inv.setItem(
-                PENDING_SLOTS[index], item(
-                    material = Material.WRITTEN_BOOK,
-                    name = mm("<yellow><bold>${escape(event.name)}</bold></yellow>"),
-                    lore = listOf(
-                        mm("<gray>ID: </gray><white>${event.id}</white>"),
-                        mm("<gray>Ersteller: </gray><white>$creatorName</white>"),
-                        mm(""),
-                        mm("<yellow>Klicken zum Prüfen</yellow>"),
-                        mm("<dark_gray>Annehmen/Ablehnen: /admin event accept|reject ${event.id}</dark_gray>"),
-                    ),
-                )
-            )
-        }
-        if (pending.size > PENDING_SLOTS.size) {
-            val rest = pending.size - shown.size
-            inv.setItem(
-                PENDING_SLOTS.last(), item(
-                    material = Material.PAPER,
-                    name = mm("<gray>+$rest weitere Events</gray>"),
-                    lore = listOf(mm("<dark_gray>Nutze /admin event list pending für die volle Liste</dark_gray>")),
-                )
-            )
-        }
-    }
-
     private fun populateMyBuildingEvents(inv: Inventory, player: Player, buildingEvents: List<GameEvent>) {
         buildingEventsCache[player.uniqueId] = buildingEvents
 
@@ -463,20 +415,12 @@ class EventMenu(private val plugin: Diawars) {
             }
 
             in PENDING_SLOTS -> {
-                if (player.hasPermission("diawars.admin")) {
-                    val pending = pendingEventsCache[player.uniqueId] ?: return
-                    val index = PENDING_SLOTS.indexOf(slot)
-                    val event = pending.getOrNull(index) ?: return
-                    player.closeInventory()
-                    respond(player, plugin.eventManager.reviewEvent(player, event.id))
-                } else {
-                    val building = buildingEventsCache[player.uniqueId] ?: return
-                    val index = PENDING_SLOTS.indexOf(slot)
-                    val event = building.getOrNull(index) ?: return
-                    val result = plugin.eventManager.resumeBuilding(player, event.id)
-                    if (result is EventManager.Result.Success) player.closeInventory()
-                    respond(player, result)
-                }
+                val building = buildingEventsCache[player.uniqueId] ?: return
+                val index = PENDING_SLOTS.indexOf(slot)
+                val event = building.getOrNull(index) ?: return
+                val result = plugin.eventManager.resumeBuilding(player, event.id)
+                if (result is EventManager.Result.Success) player.closeInventory()
+                respond(player, result)
             }
         }
     }
