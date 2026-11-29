@@ -32,8 +32,16 @@ class RecipeManager(private val plugin: Diawars) : Listener {
     private val invisibleGlowFrameKey = NamespacedKey(plugin, "invisible_glow_item_frame")
 
     fun registerRecipes() {
-        registerPaneRecipe(invisibleFrameKey, Material.ITEM_FRAME)
-        registerPaneRecipe(invisibleGlowFrameKey, Material.GLOW_ITEM_FRAME)
+        registerSafely(invisibleFrameKey, Material.ITEM_FRAME)
+        registerSafely(invisibleGlowFrameKey, Material.GLOW_ITEM_FRAME)
+    }
+
+    private fun registerSafely(key: NamespacedKey, frame: Material) {
+        try {
+            registerPaneRecipe(key, frame)
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not register recipe '${key.key}': ${e.message}")
+        }
     }
 
     /** Registers "8 glass panes around [frame]" yielding an invisible [frame]. */
