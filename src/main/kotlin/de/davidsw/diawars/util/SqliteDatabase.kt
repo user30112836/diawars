@@ -397,6 +397,36 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             """.trimIndent(),
             "CREATE INDEX playtime_online_samples_at ON playtime_online_samples(sampled_at)",
         ),
+        // v9: repair playtime schema for servers that ran an intermediate v8 build
+        // (playtime_sessions instead of playtime_logins/playtime_segments).
+        listOf(
+            """
+            CREATE TABLE IF NOT EXISTS playtime_logins (
+                player      TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                ended_at    INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                PRIMARY KEY (player, started_at)
+            )
+            """.trimIndent(),
+            "CREATE INDEX IF NOT EXISTS playtime_logins_player ON playtime_logins(player)",
+            "CREATE INDEX IF NOT EXISTS playtime_logins_ended ON playtime_logins(ended_at)",
+            "CREATE INDEX IF NOT EXISTS playtime_logins_duration ON playtime_logins(duration_ms)",
+            """
+            CREATE TABLE IF NOT EXISTS playtime_segments (
+                player      TEXT NOT NULL,
+                login_at    INTEGER NOT NULL,
+                category    TEXT NOT NULL,
+                world       TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                ended_at    INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            "CREATE INDEX IF NOT EXISTS playtime_segments_player ON playtime_segments(player)",
+            "CREATE INDEX IF NOT EXISTS playtime_segments_login ON playtime_segments(player, login_at)",
+            "DROP TABLE IF EXISTS playtime_sessions",
+        ),
     )
 
     fun open() {
