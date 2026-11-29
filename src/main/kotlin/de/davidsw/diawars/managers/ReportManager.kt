@@ -172,11 +172,11 @@ class ReportManager(private val plugin: Diawars) {
 
     /** How players without the mod can still report (chat-typed command). */
     private fun commandRedirect(player: Player): String = if (BedrockUtil.isBedrock(player)) {
-        "<red>Reports schreibst du im Chat:</red> <yellow>/report &lt;spieler|-&gt; [grund]</yellow> " +
+        "<red>Reports schreibst du im Chat:</red> <yellow>/report \\<spieler|-\\> [grund]</yellow> " +
                 "<gray>— eine Bild-Karte in der Hand wird automatisch angehängt.</gray>"
     } else {
         "<red>Der Report-Dialog benötigt die aktuelle Diawars-Client-Mod!</red> " +
-                "<gray>Du kannst auch im Chat melden: <yellow>/report &lt;spieler|-&gt; [grund]</yellow> " +
+                "<gray>Du kannst auch im Chat melden: <yellow>/report \\<spieler|-\\> [grund]</yellow> " +
                 "(Bild-Karte in der Hand wird automatisch angehängt).</gray>"
     }
 
@@ -256,7 +256,7 @@ class ReportManager(private val plugin: Diawars) {
         val handRef = plugin.imageManager.findImageRef(player.inventory.itemInMainHand)
         if (targetPlayer == null && handRef == null && body == null) {
             return Result.Error(
-                "<red>Der Report ist leer! Nutze <yellow>/report &lt;spieler|-&gt; [grund]</yellow> " +
+                "<red>Der Report ist leer! Nutze <yellow>/report \\<spieler|-\\> [grund]</yellow> " +
                         "oder halte die Bild-Karte, die du melden willst, in der Hand.</red>",
             )
         }

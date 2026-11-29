@@ -38,7 +38,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         when (args[0].lowercase()) {
             "create" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /event create &lt;name&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /event create \\<name\\></red>"))
                     return true
                 }
                 respond(sender, plugin.eventManager.createEvent(sender, args.slice(1 until args.size).joinToString(" ")))
@@ -54,7 +54,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
             "join" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /event join &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /event join \\<id\\></red>"))
                     return true
                 }
                 respond(sender, plugin.eventManager.joinEvent(sender, args[1]))
@@ -108,7 +108,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "accepted" -> EventState.ACCEPTED
             "active", null -> EventState.ACTIVE
             else -> {
-                sender.sendMessage(mm("<red>Verwendung: /event list &lt;accepted|active&gt;</red>"))
+                sender.sendMessage(mm("<red>Verwendung: /event list \\<accepted|active\\></red>"))
                 return
             }
         }
@@ -165,7 +165,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "gamemode" -> {
                 val mode = args.getOrNull(2)?.uppercase()?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
                 if (mode == null) {
-                    player.sendMessage(mm("<red>Verwendung: /event config gamemode &lt;survival|creative|adventure|spectator&gt;</red>"))
+                    player.sendMessage(mm("<red>Verwendung: /event config gamemode \\<survival|creative|adventure|spectator\\></red>"))
                     return
                 }
                 configStore.update(eventId) { it.copy(gameMode = mode) }
@@ -181,27 +181,27 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                     "fixed" -> {
                         val ticks = args.getOrNull(3)?.toLongOrNull()
                         if (ticks == null || ticks !in 0..24000) {
-                            player.sendMessage(mm("<red>Verwendung: /event config time fixed &lt;0-24000&gt;</red>"))
+                            player.sendMessage(mm("<red>Verwendung: /event config time fixed \\<0-24000\\></red>"))
                             return
                         }
                         configStore.update(eventId) { it.copy(advanceTime = false, fixedTime = ticks) }
                         player.sendMessage(mm("<green>✓ Die Tageszeit wurde fixiert auf <gold>$ticks</gold> Ticks.</green>"))
                     }
-                    else -> player.sendMessage(mm("<red>Verwendung: /event config time &lt;advance|fixed&gt; [ticks]</red>"))
+                    else -> player.sendMessage(mm("<red>Verwendung: /event config time \\<advance|fixed\\> [ticks]</red>"))
                 }
             }
 
             "gamerule" -> {
                 val key = args.getOrNull(2)?.lowercase()
                 if (key == null || key !in EventGameRules.CONFIGURABLE.keys) {
-                    player.sendMessage(mm("<red>Verwendung: /event config gamerule &lt;${EventGameRules.CONFIGURABLE.keys.joinToString("|")}&gt; &lt;on|off&gt;</red>"))
+                    player.sendMessage(mm("<red>Verwendung: /event config gamerule \\<${EventGameRules.CONFIGURABLE.keys.joinToString("|")}\\> \\<on|off\\></red>"))
                     return
                 }
                 val boolValue = when (args.getOrNull(3)?.lowercase()) {
                     "on", "true" -> true
                     "off", "false" -> false
                     else -> {
-                        player.sendMessage(mm("<red>Verwendung: /event config gamerule $key &lt;on|off&gt;</red>"))
+                        player.sendMessage(mm("<red>Verwendung: /event config gamerule $key \\<on|off\\></red>"))
                         return
                     }
                 }
@@ -223,7 +223,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "add" -> {
                 val type = args.getOrNull(3)?.let { PotionEffectParser.parse(it) }
                 if (type == null) {
-                    player.sendMessage(mm("<red>Verwendung: /event config effect add &lt;effekt&gt; [level]</red>"))
+                    player.sendMessage(mm("<red>Verwendung: /event config effect add \\<effekt\\> [level]</red>"))
                     return
                 }
                 // Clamp to sane levels: unbounded input yields absurd amplifiers.
@@ -237,7 +237,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "remove" -> {
                 val type = args.getOrNull(3)?.let { PotionEffectParser.parse(it) }
                 if (type == null) {
-                    player.sendMessage(mm("<red>Verwendung: /event config effect remove &lt;effekt&gt;</red>"))
+                    player.sendMessage(mm("<red>Verwendung: /event config effect remove \\<effekt\\></red>"))
                     return
                 }
                 configStore.update(eventId) { config -> config.copy(effects = config.effects.filterNot { it.type == PotionEffectParser.name(type) }) }
@@ -253,7 +253,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 effects.forEach { lines += "<gray>- <white>${it.type}</white> <gray>Level</gray> <white>${it.amplifier + 1}</white>" }
                 player.sendMessage(mm(lines.joinToString("\n")))
             }
-            else -> player.sendMessage(mm("<red>Verwendung: /event config effect &lt;add|remove|list&gt;</red>"))
+            else -> player.sendMessage(mm("<red>Verwendung: /event config effect \\<add|remove|list\\></red>"))
         }
     }
 
@@ -274,7 +274,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 configStore.update(eventId) { it.copy(startingInventory = emptyList(), startingArmor = emptyList(), startingOffHand = null) }
                 player.sendMessage(mm("<green>✓ Start-Inventar wurde zurückgesetzt (leer).</green>"))
             }
-            else -> player.sendMessage(mm("<red>Verwendung: /event config inventory &lt;set|clear&gt;</red>"))
+            else -> player.sendMessage(mm("<red>Verwendung: /event config inventory \\<set|clear\\></red>"))
         }
     }
 

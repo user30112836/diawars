@@ -107,7 +107,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "event" -> {
                 val eventId = args.getOrNull(2)
                 if (eventId == null) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin inv event &lt;spieler&gt; &lt;event-id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin inv event \\<spieler\\> \\<event-id\\></red>"))
                     return
                 }
                 plugin.inventoryInspectManager.openEventInventory(sender, target, eventId)
@@ -124,9 +124,9 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             mm(
                 """
                 <gold>=== Inventar-Inspektion ===</gold>
-                <yellow>/admin inv main &lt;spieler&gt;</yellow><gray> - Hauptinventar (Normalwelt)</gray>
-                <yellow>/admin inv event &lt;spieler&gt; &lt;event-id&gt;</yellow><gray> - Event-Inventar</gray>
-                <yellow>/admin inv enderchest &lt;spieler&gt; [event-id]</yellow><gray> - Enderkiste</gray>
+                <yellow>/admin inv main \<spieler\></yellow><gray> - Hauptinventar (Normalwelt)</gray>
+                <yellow>/admin inv event \<spieler\> \<event-id\></yellow><gray> - Event-Inventar</gray>
+                <yellow>/admin inv enderchest \<spieler\> [event-id]</yellow><gray> - Enderkiste</gray>
                 """.trimIndent(),
             ),
         )
@@ -168,7 +168,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "resolve", "fix" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin bug resolve &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin bug resolve \\<id\\></red>"))
                     return
                 }
                 respondBug(sender, plugin.bugManager.resolveBug(args[1]))
@@ -191,7 +191,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Bug-Administration ===</gold>
                 <yellow>/admin bug list</yellow><gray> - Offene Bugs auflisten</gray>
-                <yellow>/admin bug resolve &lt;id&gt;</yellow><gray> - Bug als behoben markieren</gray>
+                <yellow>/admin bug resolve \<id\></yellow><gray> - Bug als behoben markieren</gray>
                 """.trimIndent(),
             ),
         )
@@ -215,7 +215,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "view" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin report view &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin report view \\<id\\></red>"))
                     return
                 }
                 respondReport(sender, plugin.reportManager.formatView(args[1]))
@@ -223,7 +223,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "shot" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin report shot &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin report shot \\<id\\></red>"))
                     return
                 }
                 respondReport(sender, plugin.reportManager.giveShotMap(sender, args[1]))
@@ -231,7 +231,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "resolve", "close" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin report resolve &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin report resolve \\<id\\></red>"))
                     return
                 }
                 respondReport(sender, plugin.reportManager.resolve(args[1]))
@@ -254,9 +254,9 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Report-Administration ===</gold>
                 <yellow>/admin report list</yellow><gray> - Offene Reports auflisten</gray>
-                <yellow>/admin report view &lt;id&gt;</yellow><gray> - Report-Details ansehen</gray>
-                <yellow>/admin report shot &lt;id&gt;</yellow><gray> - Screenshot-Karte erhalten</gray>
-                <yellow>/admin report resolve &lt;id&gt;</yellow><gray> - Report als behandelt markieren</gray>
+                <yellow>/admin report view \<id\></yellow><gray> - Report-Details ansehen</gray>
+                <yellow>/admin report shot \<id\></yellow><gray> - Screenshot-Karte erhalten</gray>
+                <yellow>/admin report resolve \<id\></yellow><gray> - Report als behandelt markieren</gray>
                 """.trimIndent(),
             ),
         )
@@ -275,7 +275,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "resolve", "close" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin mods resolve &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin mods resolve \\<id\\></red>"))
                     return
                 }
                 respondMods(sender, plugin.modWhitelistManager.resolveRequest(args[1]))
@@ -300,7 +300,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Mod-Anfrage-Administration ===</gold>
                 <yellow>/admin mods list</yellow><gray> - Offene Mod-Anfragen auflisten</gray>
-                <yellow>/admin mods resolve &lt;id&gt;</yellow><gray> - Anfrage als behandelt markieren</gray>
+                <yellow>/admin mods resolve \<id\></yellow><gray> - Anfrage als behandelt markieren</gray>
                 """.trimIndent(),
             ),
         )
@@ -324,7 +324,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         when (args[0].lowercase()) {
             "review" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin event review &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin event review \\<id\\></red>"))
                     return
                 }
                 respondEvent(sender, plugin.eventManager.reviewEvent(sender, args[1]))
@@ -332,7 +332,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "accept" -> {
                 if (args.size < 4) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin event accept &lt;id&gt; &lt;start&gt; &lt;ende&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin event accept \\<id\\> \\<start\\> \\<ende\\></red>"))
                     return
                 }
                 val startEpoch = DateTimeParser.parseToEpochSeconds(args[2])
@@ -346,7 +346,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "reject" -> {
                 if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin event reject &lt;id&gt; &lt;grund&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin event reject \\<id\\> \\<grund\\></red>"))
                     return
                 }
                 respondEvent(sender, plugin.eventManager.rejectEvent(args[1], args.drop(2).joinToString(" ")))
@@ -354,14 +354,14 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "set" -> {
                 if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin event set &lt;id&gt; &lt;building|accepted&gt; [start] [ende]</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin event set \\<id\\> \\<building|accepted\\> [start] [ende]</red>"))
                     return
                 }
                 when (args[2].lowercase()) {
                     "building" -> respondEvent(sender, plugin.eventManager.adminSetState(args[1], building = true, 0L, 0L))
                     "accepted" -> {
                         if (args.size < 5) {
-                            sender.sendMessage(mm("<red>Verwendung: /admin event set &lt;id&gt; accepted &lt;start&gt; &lt;ende&gt;</red>"))
+                            sender.sendMessage(mm("<red>Verwendung: /admin event set \\<id\\> accepted \\<start\\> \\<ende\\></red>"))
                             return
                         }
                         val startEpoch = DateTimeParser.parseToEpochSeconds(args[3])
@@ -372,13 +372,13 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                         }
                         respondEvent(sender, plugin.eventManager.adminSetState(args[1], building = false, startEpoch, endEpoch))
                     }
-                    else -> sender.sendMessage(mm("<red>Verwendung: /admin event set &lt;id&gt; &lt;building|accepted&gt; [start] [ende]</red>"))
+                    else -> sender.sendMessage(mm("<red>Verwendung: /admin event set \\<id\\> \\<building|accepted\\> [start] [ende]</red>"))
                 }
             }
 
             "reward" -> {
                 if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin event reward &lt;spieler&gt; &lt;anzahl&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin event reward \\<spieler\\> \\<anzahl\\></red>"))
                     return
                 }
                 val amount = args[2].toIntOrNull()
@@ -429,7 +429,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "accepted" -> EventState.ACCEPTED
             "active", null -> EventState.ACTIVE
             else -> {
-                sender.sendMessage(mm("<red>Verwendung: /admin event list &lt;pending|accepted|active|past&gt;</red>"))
+                sender.sendMessage(mm("<red>Verwendung: /admin event list \\<pending|accepted|active|past\\></red>"))
                 return
             }
         }
@@ -490,8 +490,8 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 mm(
                     """
                     <gold>=== PvP Admin ===</gold>
-                    <gray>/admin pvp &lt;spieler|all&gt; on</gray>
-                    <gray>/admin pvp &lt;spieler|all&gt; off</gray>
+                    <gray>/admin pvp \<spieler|all\> on</gray>
+                    <gray>/admin pvp \<spieler|all\> off</gray>
                     """.trimIndent(),
                 ),
             )
@@ -606,7 +606,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleMsg(sender: CommandSender, args: List<String>) {
         if (args.size < 2) {
-            sender.sendMessage(mm("<red>Verwendung: /admin msg &lt;spieler|team-a|team-b|all&gt; &lt;nachricht&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin msg \\<spieler|team-a|team-b|all\\> \\<nachricht\\></red>"))
             return
         }
 
@@ -668,7 +668,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleImageBan(sender: CommandSender, args: List<String>) {
         if (args.size != 1) {
-            sender.sendMessage(mm("<red>Verwendung: /admin image ban &lt;spieler&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin image ban \\<spieler\\></red>"))
             return
         }
         val target = resolveKnownPlayer(args[0])
@@ -688,7 +688,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleImageUnban(sender: CommandSender, args: List<String>) {
         if (args.size != 1) {
-            sender.sendMessage(mm("<red>Verwendung: /admin image unban &lt;spieler&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin image unban \\<spieler\\></red>"))
             return
         }
         val target = resolveKnownPlayer(args[0])
@@ -708,7 +708,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleImageLimit(sender: CommandSender, args: List<String>) {
         if (args.size < 2) {
-            sender.sendMessage(mm("<red>Verwendung: /admin image limit &lt;inc|dec&gt; &lt;spieler&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin image limit \\<inc|dec\\> \\<spieler\\></red>"))
             return
         }
         val target = resolveKnownPlayer(args[1])
@@ -720,7 +720,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "inc", "increase", "+" -> plugin.store.imageLimitStore.increaseLimit(target.uniqueId)
             "dec", "decrease", "-" -> plugin.store.imageLimitStore.decreaseLimit(target.uniqueId)
             else -> {
-                sender.sendMessage(mm("<red>Verwendung: /admin image limit &lt;inc|dec&gt; &lt;spieler&gt;</red>"))
+                sender.sendMessage(mm("<red>Verwendung: /admin image limit \\<inc|dec\\> \\<spieler\\></red>"))
                 return
             }
         }
@@ -781,7 +781,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             return
         }
         if (args.size < 2) {
-            sender.sendMessage(mm("<red>Verwendung: /admin image inspect &lt;spieler&gt; &lt;datei&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin image inspect \\<spieler\\> \\<datei\\></red>"))
             return
         }
         val target = resolveKnownPlayer(args[0])
@@ -800,7 +800,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleImageRemove(sender: CommandSender, args: List<String>) {
         if (args.size < 2) {
-            sender.sendMessage(mm("<red>Verwendung: /admin image remove &lt;spieler&gt; &lt;datei|all&gt;</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin image remove \\<spieler\\> \\<datei|all\\></red>"))
             return
         }
         val target = resolveKnownPlayer(args[0])
@@ -828,13 +828,13 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             mm(
                 """
                 <gold>=== Bilder-Administration ===</gold>
-                <yellow>/admin image limit &lt;inc|dec&gt; &lt;spieler&gt;</yellow><gray> - Bildlimit um 10 erhöhen/senken</gray>
+                <yellow>/admin image limit \<inc|dec\> \<spieler\></yellow><gray> - Bildlimit um 10 erhöhen/senken</gray>
                 <yellow>/admin image list</yellow><gray> - Alle Spieler mit Bildanzahl und Limit</gray>
-                <yellow>/admin image list &lt;spieler&gt;</yellow><gray> - Bilder eines Spielers auflisten</gray>
-                <yellow>/admin image inspect &lt;spieler&gt; &lt;datei&gt;</yellow><gray> - Bild eines Spielers ansehen</gray>
-                <yellow>/admin image remove &lt;spieler&gt; &lt;datei|all&gt;</yellow><gray> - Bild(er) löschen</gray>
-                <yellow>/admin image ban &lt;spieler&gt;</yellow><gray> - Spieler für die Bilder-Funktion sperren</gray>
-                <yellow>/admin image unban &lt;spieler&gt;</yellow><gray> - Sperre aufheben</gray>
+                <yellow>/admin image list \<spieler\></yellow><gray> - Bilder eines Spielers auflisten</gray>
+                <yellow>/admin image inspect \<spieler\> \<datei\></yellow><gray> - Bild eines Spielers ansehen</gray>
+                <yellow>/admin image remove \<spieler\> \<datei|all\></yellow><gray> - Bild(er) löschen</gray>
+                <yellow>/admin image ban \<spieler\></yellow><gray> - Spieler für die Bilder-Funktion sperren</gray>
+                <yellow>/admin image unban \<spieler\></yellow><gray> - Sperre aufheben</gray>
                 """.trimIndent(),
             ),
         )
@@ -858,7 +858,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         }
         if (args[0].equals("get", ignoreCase = true)) {
             if (args.size < 2) {
-                sender.sendMessage(mm("<red>Verwendung: /admin config get &lt;schluessel&gt;</red>"))
+                sender.sendMessage(mm("<red>Verwendung: /admin config get \\<schluessel\\></red>"))
                 return
             }
             val key = args[1]
@@ -872,7 +872,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         }
         if (args[0].equals("set", ignoreCase = true)) {
             if (args.size < 3) {
-                sender.sendMessage(mm("<red>Verwendung: /admin config set &lt;schluessel&gt; &lt;wert&gt;</red>"))
+                sender.sendMessage(mm("<red>Verwendung: /admin config set \\<schluessel\\> \\<wert\\></red>"))
                 return
             }
             val key = args[1]
@@ -910,7 +910,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "name" -> {
                 if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin team name &lt;team-a|team-b&gt; &lt;name&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin team name \\<team-a|team-b\\> \\<name\\></red>"))
                     return
                 }
                 val team = Team.entries.firstOrNull { it.configKey.equals(args[1], ignoreCase = true) }
@@ -921,7 +921,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "spawn" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin team spawn &lt;team-a|team-b&gt; [world x y z yaw pitch] (oder am eigenen Standort)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin team spawn \\<team-a|team-b\\> [world x y z yaw pitch] (oder am eigenen Standort)</red>"))
                     return
                 }
                 val team = Team.entries.firstOrNull { it.configKey.equals(args[1], ignoreCase = true) }
@@ -944,7 +944,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "player" -> {
                 if (args.size < 4) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin team player add|remove &lt;team&gt; &lt;spieler&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin team player add|remove \\<team\\> \\<spieler\\></red>"))
                     return
                 }
                 val action = args[1].lowercase()
@@ -979,7 +979,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "set" -> {
                 if (args.size < 4) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin vault set &lt;id&gt; &lt;feld&gt; &lt;wert&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin vault set \\<id\\> \\<feld\\> \\<wert\\></red>"))
                     return
                 }
                 val id = args[1]; val field = args[2]; val value = args.drop(3).joinToString(" ")
@@ -987,7 +987,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "remove" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin vault remove &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin vault remove \\<id\\></red>"))
                     return
                 }
                 if (plugin.vaultManager.removeVault(args[1])) sender.sendMessage(mm("<green>OK Vault entfernt.</green>"))
@@ -997,7 +997,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 // /admin vault add <team> — id/name are generated, the 11x11
                 // area is centred on the admin's current block position.
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin vault add &lt;team&gt; (erstellt einen 11x11-Vault an deiner Position)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin vault add \\<team\\> (erstellt einen 11x11-Vault an deiner Position)</red>"))
                     return
                 }
                 if (sender !is Player) {
@@ -1030,7 +1030,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "add" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist add &lt;check&gt; [display]</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist add \\<check\\> [display]</red>"))
                     return
                 }
                 val check = args[1]
@@ -1039,7 +1039,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "remove" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist remove &lt;check&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist remove \\<check\\></red>"))
                     return
                 }
                 if (plugin.modWhitelistManager.removeAllowedMod(args[1])) sender.sendMessage(mm("<green>OK Mod entfernt.</green>"))
@@ -1047,7 +1047,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
             "library" -> {
                 if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist library add|remove &lt;id&gt;</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist library add|remove \\<id\\></red>"))
                     return
                 }
                 when (args[1].lowercase()) {
@@ -1070,8 +1070,8 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 mm(
                     """
                     <gold>=== Playtime-Administration ===</gold>
-                    <yellow>/admin playtime &lt;spieler&gt;</yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
-                    <yellow>/admin playtime top &lt;total|longest|last&gt; [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
+                    <yellow>/admin playtime \<spieler\></yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
+                    <yellow>/admin playtime top \<total|longest|last\> [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
                     <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
                     """.trimIndent(),
                 ),
@@ -1087,7 +1087,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "top" -> {
                 if (args.size < 2) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin playtime top &lt;total|longest|last&gt; [anzahl]</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin playtime top \\<total|longest|last\\> [anzahl]</red>"))
                     return
                 }
                 val limit = args.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 50) ?: 10
@@ -1096,7 +1096,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                     "longest", "laengste" -> plugin.playtimeManager.formatTopLongestSession(limit)
                     "last", "letzte" -> plugin.playtimeManager.formatTopLastSession(limit)
                     else -> {
-                        sender.sendMessage(mm("<red>Verwendung: /admin playtime top &lt;total|longest|last&gt; [anzahl]</red>"))
+                        sender.sendMessage(mm("<red>Verwendung: /admin playtime top \\<total|longest|last\\> [anzahl]</red>"))
                         return
                     }
                 }
@@ -1127,16 +1127,16 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Admin-Befehle ===</gold>
                 <yellow>/admin reload</yellow><gray> - Lädt alle Konfigurationsdateien neu</gray>
-                <yellow>/admin inv main &lt;spieler&gt;</yellow><gray> - Hauptinventar (Normalwelt)</gray>
-                <yellow>/admin inv event &lt;spieler&gt; &lt;event-id&gt;</yellow><gray> - Event-Inventar</gray>
-                <yellow>/admin inv enderchest &lt;spieler&gt; [event-id]</yellow><gray> - Enderkiste</gray>
+                <yellow>/admin inv main \<spieler\></yellow><gray> - Hauptinventar (Normalwelt)</gray>
+                <yellow>/admin inv event \<spieler\> \<event-id\></yellow><gray> - Event-Inventar</gray>
+                <yellow>/admin inv enderchest \<spieler\> [event-id]</yellow><gray> - Enderkiste</gray>
                 <yellow>/admin log [anzahl]</yellow><gray> - Diamond-Log anzeigen</gray>
                 <yellow>/admin bug list</yellow><gray> - Offene Bugs auflisten</gray>
-                <yellow>/admin bug resolve &lt;id&gt;</yellow><gray> - Bug als behoben markieren</gray>
+                <yellow>/admin bug resolve \<id\></yellow><gray> - Bug als behoben markieren</gray>
                 <yellow>/admin report list</yellow><gray> - Offene Reports auflisten</gray>
-                <yellow>/admin report view &lt;id&gt;</yellow><gray> - Report-Details ansehen</gray>
-                <yellow>/admin report shot &lt;id&gt;</yellow><gray> - Screenshot-Karte erhalten</gray>
-                <yellow>/admin report resolve &lt;id&gt;</yellow><gray> - Report als behandelt markieren</gray>
+                <yellow>/admin report view \<id\></yellow><gray> - Report-Details ansehen</gray>
+                <yellow>/admin report shot \<id\></yellow><gray> - Screenshot-Karte erhalten</gray>
+                <yellow>/admin report resolve \<id\></yellow><gray> - Report als behandelt markieren</gray>
                 <yellow>/admin mods list</yellow><gray> - Offene Mod-Anfragen auflisten</gray>
                 <yellow>/admin mods resolve &lt;id&gt;</yellow><gray> - Mod-Anfrage als behandelt markieren</gray>
                 <yellow>/admin event review &lt;id&gt;</yellow><gray> - Eingereichtes Event prüfen</gray>
@@ -1147,19 +1147,19 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin event list &lt;pending|accepted|active|past&gt;</yellow><gray> - Events auflisten</gray>
                 <yellow>/admin pvp &lt;spieler|all&gt; &lt;on|off&gt;</yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
-                <yellow>/admin msg &lt;spieler|team-a|team-b|all&gt; &lt;nachricht&gt;</yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
-                <yellow>/admin image limit &lt;inc|dec&gt; &lt;spieler&gt;</yellow><gray> - Bildlimit ändern</gray>
+                <yellow>/admin msg \<spieler|team-a|team-b|all\> \<nachricht\></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
+                <yellow>/admin image limit \<inc|dec\> \<spieler\></yellow><gray> - Bildlimit ändern</gray>
                 <yellow>/admin image list [spieler]</yellow><gray> - Bilder-Übersicht</gray>
-                <yellow>/admin image inspect &lt;spieler&gt; &lt;datei&gt;</yellow><gray> - Bild ansehen</gray>
-                <yellow>/admin image remove &lt;spieler&gt; &lt;datei|all&gt;</yellow><gray> - Bild(er) löschen</gray>
-                <yellow>/admin image ban|unban &lt;spieler&gt;</yellow><gray> - Bilder-Funktion sperren/entsperren</gray>
+                <yellow>/admin image inspect \<spieler\> \<datei\></yellow><gray> - Bild ansehen</gray>
+                <yellow>/admin image remove \<spieler\> \<datei|all\></yellow><gray> - Bild(er) löschen</gray>
+                <yellow>/admin image ban|unban \<spieler\></yellow><gray> - Bilder-Funktion sperren/entsperren</gray>
                 <yellow>/admin vault list</yellow><gray> - Vaults auflisten</gray>
-                <yellow>/admin vault add &lt;team&gt;</yellow><gray> - 11x11-Vault an deiner Position erstellen</gray>
+                <yellow>/admin vault add \<team\></yellow><gray> - 11x11-Vault an deiner Position erstellen</gray>
                 <yellow>/admin config list [präfix]</yellow><gray> - Alle Einstellungen auflisten</gray>
-                <yellow>/admin config get &lt;schluessel&gt;</yellow><gray> - Wert anzeigen</gray>
-                <yellow>/admin config set &lt;schluessel&gt; &lt;wert&gt;</yellow><gray> - Wert ändern</gray>
-                <yellow>/admin playtime &lt;spieler&gt;</yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
-                <yellow>/admin playtime top &lt;total|longest|last&gt; [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
+                <yellow>/admin config get \<schluessel\></yellow><gray> - Wert anzeigen</gray>
+                <yellow>/admin config set \<schluessel\> \<wert\></yellow><gray> - Wert ändern</gray>
+                <yellow>/admin playtime \<spieler\></yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
+                <yellow>/admin playtime top \<total|longest|last\> [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
                 <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
                 """.trimIndent(),
             ),

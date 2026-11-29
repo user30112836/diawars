@@ -62,7 +62,7 @@ class ImageCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         if (images.isEmpty()) {
             player.sendMessage(mm("<gray>Du hast noch keine Bilder hochgeladen. Nutze <yellow>/image upload</yellow> oder das Bilder-Menü.</gray>"))
         } else {
-            player.sendMessage(mm("<gold>=== Deine Bilder ===</gold>\n<gray>${images.joinToString(", ") { escape(it) }}</gray>\n<gray>Verwendung: /image get &lt;datei&gt;</gray>"))
+            player.sendMessage(mm("<gold>=== Deine Bilder ===</gold>\n<gray>${images.joinToString(", ") { escape(it) }}</gray>\n<gray>Verwendung: /image get \\<datei\\></gray>"))
         }
     }
 
@@ -78,7 +78,7 @@ class ImageCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             mm(
                 """
                 <gold>=== Bilder-Befehle ===</gold>
-                <yellow>/image get &lt;datei&gt;</yellow><gray> - Karte mit deinem Bild erhalten</gray>
+                <yellow>/image get \<datei\></yellow><gray> - Karte mit deinem Bild erhalten</gray>
                 <yellow>/image upload</yellow><gray> - Bild über die Client-Mod hochladen</gray>
                 """.trimIndent(),
             ),
