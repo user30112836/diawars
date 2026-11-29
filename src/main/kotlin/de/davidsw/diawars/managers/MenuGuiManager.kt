@@ -1,0 +1,994 @@
+package de.davidsw.diawars.managers
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.listeners.ImageListener
+import de.davidsw.diawars.listeners.MenuModListener
+import de.davidsw.diawars.menu.EditableMenus
+import de.davidsw.diawars.menu.MenuLayout
+import de.davidsw.diawars.stores.EventPotionEffect
+import de.davidsw.diawars.stores.EventState
+import de.davidsw.diawars.stores.ScoreboardComponent
+import de.davidsw.diawars.util.BedrockUtil
+import de.davidsw.diawars.util.DateTimeParser
+import de.davidsw.diawars.util.MiniMessageHelper.escape
+import de.davidsw.diawars.util.MiniMessageHelper.mm
+import de.davidsw.diawars.util.PlayerNameCache
+import org.bukkit.GameMode
+import org.bukkit.entity.Player
+import java.util.UUID
+
+/**
+ * Bridges the in-game player menus into the client-mod GUI. The mod fetches
+ * sections (JSON) and sends actions; answers go out as
+ * {@code diawars:menu_data}. Actions reuse the same manager/store logic as the
+ * inventory menus so behavior stays identical.
+ */
+class MenuGuiManager(private val plugin: Diawars) {
+
+    fun canOpenGui(player: Player): Boolean =
+        !BedrockUtil.isBedrock(player) &&
+            MenuModListener.OPEN_CHANNEL in player.listeningPluginChannels
+
+    fun openGui(player: Player, screen: String = "main"): Boolean {
+        if (!canOpenGui(player)) return false
+        val payload = JsonObject().apply { addProperty("screen", screen) }
+        return send(player, MenuModListener.OPEN_CHANNEL, payload)
+    }
+
+    fun handleFetch(player: Player, section: String, filter: String) {
+        plugin.server.scheduler.runTask(plugin, Runnable {
+            if (!player.isOnline) return@Runnable
+            val data = try {
+                buildSection(player, section, filter)
+            } catch (e: Exception) {
+                plugin.logger.warning("Menu GUI section '$section' failed for ${player.name}: ${e.message}")
+                JsonObject().apply { addProperty("error", "Daten konnten nicht geladen werden.") }
+            }
+            sendData(player, section, filter, data)
+        })
+    }
+
+    fun handleAction(player: Player, doc: JsonObject) {
+        plugin.server.scheduler.runTask(plugin, Runnable {
+            if (!player.isOnline) return@Runnable
+            val menu = doc.string("menu") ?: return@Runnable
+            val action = doc.string("action") ?: return@Runnable
+            try {
+                dispatchAction(player, menu, action, doc)
+            } catch (e: Exception) {
+                plugin.logger.warning("Menu GUI action '$menu/$action' failed for ${player.name}: ${e.message}")
+                player.sendMessage(mm("<red>Aktion konnte nicht ausgeführt werden.</red>"))
+            }
+        })
+    }
+
+    private fun buildSection(player: Player, section: String, filter: String): JsonObject = when (section) {
+        "main" -> buildMain(player)
+        "settings" -> buildSettings(player)
+        "toggles" -> buildToggles(player)
+        "vault" -> buildVault(player)
+        "vault_list" -> buildVaultList(filter)
+        "border" -> buildBorder(player)
+        "scoreboard" -> buildScoreboard(player)
+        "events" -> buildEvents(player)
+        "event_config" -> buildEventConfig(player)
+        "image" -> buildImage(player, filter)
+        "editor" -> buildEditor(player, filter)
+        else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
+    }
+
+    // ------------------------------------------------------------------
+    // Sections
+    // ------------------------------------------------------------------
+
+    private fun buildMain(player: Player): JsonObject {
+        val layout = layout(player, EditableMenus.main)
+        val session = plugin.eventManager.getSession(player.uniqueId)
+        val inEvent = session != null
+        val inLobby = plugin.lobbyManager.isInLobby(player.uniqueId)
+        val ownClaim = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId)
+        val bedrock = BedrockUtil.isBedrock(player)
+        val imageBanned = plugin.imageManager.isBanned(player.uniqueId)
+
+        val buttons = JsonArray()
+        fun btn(id: String, label: String, icon: String, lore: List<String>, enabled: Boolean = true, glow: Boolean = false) {
+            val slot = layout.slotOf(id) ?: return
+            buttons.add(JsonObject().apply {
+                addProperty("id", id)
+                addProperty("label", label)
+                addProperty("icon", icon)
+                addProperty("enabled", enabled)
+                addProperty("glow", glow)
+                addProperty("slot", slot)
+                add("lore", JsonArray().apply { lore.forEach { add(it) } })
+            })
+        }
+
+        if (bedrock) {
+            btn("images", "Bilder", "barrier", listOf("Auf Bedrock nicht verfügbar"), enabled = false)
+        } else if (imageBanned) {
+            btn("images", "Bilder", "barrier", listOf("Du bist für die Bilder-Funktion gesperrt!", "Wende dich an einen Admin."), enabled = false)
+        } else {
+            val count = plugin.imageManager.getImageCount(player.uniqueId)
+            val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
+            btn("images", "Bilder", "filled_map", listOf("Deine hochgeladenen Bilder: $count/$limit", "Karte per Klick erhalten", "Upload über die Client-Mod"))
+        }
+
+        val sessionText = when (session?.mode) {
+            EventManager.SessionMode.BUILD -> "Baue an einem Event"
+            EventManager.SessionMode.REVIEW -> "Prüfst ein Event"
+            EventManager.SessionMode.PLAY -> "Nimmst an einem Event teil"
+            null -> "Kein aktives Event"
+        }
+        btn("events", "Events", "beacon", listOf("Status: $sessionText"))
+
+        val lobbyLabel = when {
+            inEvent -> "Lobby"
+            inLobby -> "Lobby verlassen"
+            else -> "Lobby betreten"
+        }
+        val lobbyIcon = when {
+            inEvent -> "barrier"
+            inLobby -> "red_bed"
+            else -> "lime_bed"
+        }
+        val lobbyLore = if (inEvent) listOf("Verlasse zuerst dein Event", "um die Lobby zu betreten")
+        else listOf("Status: ${if (inLobby) "In der Lobby" else "Nicht in der Lobby"}", "Klicken zum ${if (inLobby) "Verlassen" else "Betreten"}")
+        btn("lobby", lobbyLabel, lobbyIcon, lobbyLore, enabled = !inEvent)
+
+        btn("settings", "Einstellungen", "comparator", listOf("Border und Sidebar anpassen"))
+
+        val vaultLore = if (ownClaim != null) {
+            val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
+            val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
+            listOf("Dein Vault: $vaultName", "Diamanten: $vaultDiamonds")
+        } else {
+            listOf("Du hast noch kein Vault beansprucht")
+        }
+        btn("vault", "Vault-Verwaltung", "vault", vaultLore)
+
+        btn("toggles", "Trigger/Toggles", "lever", listOf("PvP, Self-kill, Nachtsicht", "und Inventar"))
+        btn("report", "Melden", "compass", listOf("Melde Bild-Karten oder Spieler", "mit Grund und Screenshot"))
+        btn("bug", "Bug melden", "writable_book", listOf("Melde einen Fehler im Plugin"))
+
+        val playtimeTotal = plugin.playtimeManager.getLiveTotalMs(player.uniqueId)
+        val playtimeSession = plugin.playtimeManager.getCurrentLoginDuration(player.uniqueId)
+        btn("playtime", "Spielzeit", "clock", listOf(
+            "Gesamt: ${plugin.playtimeManager.formatDuration(playtimeTotal)}",
+            "Aktuelle Sitzung: ${playtimeSession?.let { plugin.playtimeManager.formatDuration(it) } ?: "offline"}",
+        ))
+
+        if (bedrock) {
+            btn("mods", "Erlaubte Mods", "barrier", listOf("Auf Bedrock nicht verfügbar"), enabled = false)
+        } else {
+            val count = plugin.modWhitelistManager.getAllowedMods().size
+            val plural = "$count Mod${if (count == 1) "" else "s"}"
+            btn("mods", "Erlaubte Mods", "spyglass", listOf("$plural auf diesem Server erlaubt", "Neue Mods kannst du im Dialog als Anfrage einreichen"))
+        }
+
+        return JsonObject().apply {
+            addProperty("title", "Diawars")
+            add("buttons", buttons)
+        }
+    }
+
+    private fun buildSettings(player: Player): JsonObject {
+        val layout = layout(player, EditableMenus.settings)
+        val borderPref = plugin.store.borderPreferencesStore.getPreference(player.uniqueId)
+        val scoreboardPref = plugin.store.scoreboardPreferencesStore.getPreference(player.uniqueId)
+        val buttons = JsonArray()
+        layout.slotOf("border")?.let {
+            buttons.add(buttonJson("border", "Border-Einstellungen", "end_rod", listOf(
+                "Status: ${if (borderPref.enabled) "Aktiviert" else "Deaktiviert"}",
+                "Partikel: ${borderPref.particleType}",
+                "Farbe: ${colorToName(borderPref.color)}",
+                "Sichtweite: ${borderPref.renderDistance} Blöcke",
+            ), it))
+        }
+        layout.slotOf("scoreboard")?.let {
+            buttons.add(buttonJson("scoreboard", "Sidebar-Einstellungen", "oak_sign", listOf(
+                "Status: ${if (scoreboardPref.sidebarEnabled) "Aktiviert" else "Deaktiviert"}",
+                "Angezeigte Komponenten: ${scoreboardPref.enabledComponents.size}/5",
+            ), it))
+        }
+        return JsonObject().apply {
+            addProperty("title", "Einstellungen")
+            add("buttons", buttons)
+        }
+    }
+
+    private fun buildToggles(player: Player): JsonObject {
+        val layout = layout(player, EditableMenus.toggles)
+        val pvpEnabled = plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId)
+        val hasPending = plugin.store.pvpStatusStore.hasPendingToggle(player.uniqueId)
+        val inFight = plugin.pvpManager.isInFight(player.uniqueId)
+        val nvAvailable = plugin.nightVisionManager.isAvailable()
+        val nvEnabled = plugin.nightVisionManager.hasEnabled(player.uniqueId)
+        val heldItem = player.inventory.itemInMainHand
+        val canOpenInv = de.davidsw.diawars.util.MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == org.bukkit.Material.ENDER_CHEST
+
+        val buttons = JsonArray()
+        layout.slotOf("pvp")?.let { slot ->
+            if (hasPending) {
+                val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
+                val remaining = plugin.store.pvpStatusStore.getRemainingTime(player.uniqueId)
+                val minutes = remaining / 60
+                val seconds = remaining % 60
+                val duration = buildString {
+                    if (minutes.toInt() != 0) append(" ${minutes}m")
+                    if (seconds.toInt() != 0) append(" ${seconds}s")
+                }
+                buttons.add(buttonJson("pvp", if (destination) "PvP Aktivierung abbrechen" else "PvP Aktivierung", "barrier",
+                    listOf("Verbleibend:$duration"), slot))
+            } else if (!inFight) {
+                val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
+                buttons.add(buttonJson("pvp", if (pvpEnabled) "PvP deaktivieren" else "PvP aktivieren",
+                    if (pvpEnabled) "red_wool" else "green_wool",
+                    listOf("Status: ${if (pvpEnabled) "Aktiviert" else "Deaktiviert"}", "($delayMinutes Min. Verzögerung)"), slot))
+            } else {
+                buttons.add(buttonJson("pvp", "PvP", "barrier", listOf("Im Kampf nicht verfügbar"), slot, enabled = false))
+            }
+        }
+
+        layout.slotOf("selfkill")?.let { slot ->
+            if (inFight) {
+                buttons.add(buttonJson("selfkill", "Self-kill", "barrier", listOf("Diese Funktion ist im Kampf deaktiviert"), slot, enabled = false))
+            } else {
+                buttons.add(buttonJson("selfkill", "Self-kill", "bone", listOf("Hier kannst du dich selbst killen wenn du feststeckst"), slot))
+            }
+        }
+
+        layout.slotOf("nightvision")?.let { slot ->
+            val lore = when {
+                !nvAvailable -> listOf("Derzeit deaktiviert")
+                nvEnabled -> listOf("Status: Aktiviert", "Klicken zum Deaktivieren")
+                else -> listOf("Status: Deaktiviert", "Klicken zum Aktivieren")
+            }
+            buttons.add(buttonJson("nightvision", "Nachtsicht", "ender_eye", lore, slot, enabled = nvAvailable, glow = nvAvailable && nvEnabled))
+        }
+
+        layout.slotOf("inventory")?.let { slot ->
+            if (canOpenInv) {
+                buttons.add(buttonJson("inventory", "Inventar öffnen", heldItem.type.key.key, listOf("Öffnet die gehaltene Shulker-Box", "oder Enderkiste"), slot))
+            } else {
+                buttons.add(buttonJson("inventory", "Inventar öffnen", "chest", listOf("Halte eine Shulker-Box oder", "eine Enderkiste in der Hand"), slot, enabled = false))
+            }
+        }
+
+        return JsonObject().apply {
+            addProperty("title", "Trigger/Toggles")
+            add("buttons", buttons)
+        }
+    }
+
+    private fun buildVault(player: Player): JsonObject {
+        val layout = layout(player, EditableMenus.vault)
+        val claims = plugin.store.vaultClaimStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val ownClaim = claims.getClaimByOwner(player.uniqueId)
+        val invitedClaims = claims.getClaimsInvitedTo(player.uniqueId)
+        val buttons = JsonArray()
+
+        layout.slotOf("list")?.let {
+            buttons.add(buttonJson("list", "Vault-Liste", "chest", listOf("Alle Vaults anzeigen"), it))
+        }
+        layout.slotOf("claim")?.let { slot ->
+            if (ownClaim != null) {
+                buttons.add(buttonJson("claim", "Vault freigeben", "barrier", listOf("Gibt dein beanspruchtes Vault frei"), slot))
+            } else {
+                val canClaim = team != null
+                buttons.add(buttonJson("claim", "Vault beanspruchen", "diamond_block",
+                    if (canClaim) listOf("Beansprucht das Vault in deiner Nähe") else listOf("Du bist in keinem Team oder hast bereits ein Vault"),
+                    slot, enabled = canClaim))
+            }
+        }
+        layout.slotOf("invite")?.let { slot ->
+            val canInvite = ownClaim != null
+            buttons.add(buttonJson("invite", "Spieler einladen", "player_head",
+                if (canInvite) listOf("Lädt ein Teammitglied zu deinem Vault ein") else listOf("Du hast kein Vault beansprucht"),
+                slot, enabled = canInvite))
+        }
+        layout.slotOf("ban")?.let { slot ->
+            val canBan = ownClaim != null && ownClaim.invited.isNotEmpty()
+            buttons.add(buttonJson("ban", "Spieler entfernen", "iron_bars",
+                if (canBan) listOf("Entfernt einen eingeladenen Spieler") else listOf("Niemand ist eingeladen"),
+                slot, enabled = canBan))
+        }
+        layout.slotOf("status")?.let { slot ->
+            val lore = mutableListOf<String>()
+            if (ownClaim != null) {
+                val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
+                val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
+                val invitedNames = ownClaim.invited.map { PlayerNameCache.nameOf(it) }
+                lore += "Dein Vault: $vaultName"
+                lore += "Diamanten: $vaultDiamonds"
+                lore += if (invitedNames.isEmpty()) "Eingeladen: Niemand" else "Eingeladen: ${invitedNames.joinToString(", ")}"
+            } else {
+                lore += "Du hast kein Vault beansprucht"
+            }
+            if (invitedClaims.isNotEmpty()) {
+                lore += ""
+                lore += "Eingeladen zu:"
+                invitedClaims.forEach { claim ->
+                    val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
+                    val ownerName = PlayerNameCache.nameOf(claim.owner)
+                    lore += "- $vaultName (von $ownerName)"
+                }
+            }
+            buttons.add(buttonJson("status", "Dein Vault-Status", "nether_star", lore, slot))
+        }
+
+        return JsonObject().apply {
+            addProperty("title", "Vault-Verwaltung")
+            add("buttons", buttons)
+        }
+    }
+
+    private fun buildVaultList(filter: String): JsonObject {
+        val page = filter.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val vaults = plugin.vaultManager.getSortedVaults()
+        val pageSize = 21
+        val totalPages = if (vaults.isEmpty()) 1 else ((vaults.size - 1) / pageSize) + 1
+        val safePage = page.coerceIn(0, totalPages - 1)
+        val claims = plugin.store.vaultClaimStore
+        val diamonds = plugin.store.vaultDiamondStore
+        val items = JsonArray()
+        vaults.drop(safePage * pageSize).take(pageSize).forEach { vault ->
+            val claim = claims.getClaim(vault.id)
+            val vaultDiamonds = diamonds.getVaultCount(vault.id)
+            val ownerName = claim?.let { PlayerNameCache.nameOf(it.owner) }
+            items.add(JsonObject().apply {
+                addProperty("id", vault.id)
+                addProperty("name", vault.displayName)
+                addProperty("team", vault.team.displayName)
+                addProperty("teamKey", vault.team.name)
+                addProperty("claimed", claim != null)
+                addProperty("owner", ownerName ?: "")
+                addProperty("diamonds", vaultDiamonds)
+                addProperty("world", vault.world)
+                addProperty("location", "X ${vault.minX}..${vault.maxX}, Z ${vault.minZ}..${vault.maxZ}")
+            })
+        }
+        return JsonObject().apply {
+            addProperty("title", "Vault-Liste")
+            addProperty("page", safePage)
+            addProperty("totalPages", totalPages)
+            addProperty("total", vaults.size)
+            add("items", items)
+        }
+    }
+
+    private fun buildBorder(player: Player): JsonObject {
+        val pref = plugin.store.borderPreferencesStore.getPreference(player.uniqueId)
+        return JsonObject().apply {
+            addProperty("title", "Border-Einstellungen")
+            addProperty("enabled", pref.enabled)
+            addProperty("particleType", pref.particleType)
+            addProperty("color", colorToName(pref.color))
+            addProperty("renderDistance", pref.renderDistance)
+            addProperty("densityHorizontal", pref.density.horizontal)
+            addProperty("densityVertical", pref.density.vertical)
+            addProperty("amount", pref.amount)
+            add("particleTypes", JsonArray().apply { listOf("REDSTONE","FLAME","GLOW","END_ROD","SOUL","ENCHANT","PORTAL","HEART").forEach { add(it) } })
+            add("colors", JsonArray().apply { listOf("YELLOW","RED","BLUE","GREEN","ORANGE","PURPLE","WHITE","AQUA").forEach { add(it) } })
+        }
+    }
+
+    private fun buildScoreboard(player: Player): JsonObject {
+        val pref = plugin.store.scoreboardPreferencesStore.getPreference(player.uniqueId)
+        val components = JsonArray()
+        ScoreboardComponent.entries.forEach { comp ->
+            components.add(JsonObject().apply {
+                addProperty("id", comp.name)
+                addProperty("label", comp.label)
+                addProperty("enabled", comp in pref.enabledComponents)
+            })
+        }
+        return JsonObject().apply {
+            addProperty("title", "Sidebar-Einstellungen")
+            addProperty("sidebarEnabled", pref.sidebarEnabled)
+            add("components", components)
+        }
+    }
+
+    private fun buildEvents(player: Player): JsonObject {
+        val session = plugin.eventManager.getSession(player.uniqueId)
+        val ownEvents = plugin.store.eventStore.getByCreator(player.uniqueId)
+        val buildingEvents = ownEvents.filter { it.state == EventState.BUILDING }
+        val submittedEvents = ownEvents.filter { it.state == EventState.SUBMITTED }
+        val active = plugin.eventManager.listByState(EventState.ACTIVE)
+        val upcoming = plugin.eventManager.listByState(EventState.ACCEPTED).sortedBy { it.startTime }
+
+        fun eventObj(e: de.davidsw.diawars.stores.GameEvent, extra: JsonObject.() -> Unit = {}) = JsonObject().apply {
+            addProperty("id", e.id)
+            addProperty("name", e.name)
+            extra()
+        }
+
+        return JsonObject().apply {
+            addProperty("title", "Events")
+            addProperty("sessionMode", session?.mode?.name ?: "")
+            addProperty("sessionEventId", session?.eventId ?: "")
+            addProperty("sessionLabel", when (session?.mode) {
+                EventManager.SessionMode.BUILD -> "Du baust an einem Event"
+                EventManager.SessionMode.REVIEW -> "Du prüfst ein Event"
+                EventManager.SessionMode.PLAY -> "Du nimmst an einem Event teil"
+                null -> "Kein aktives Event"
+            })
+            add("building", JsonArray().apply { buildingEvents.forEach { add(eventObj(it)) } })
+            add("submitted", JsonArray().apply { submittedEvents.forEach { add(eventObj(it)) } })
+            add("active", JsonArray().apply { active.forEach { add(eventObj(it)) } })
+            add("upcoming", JsonArray().apply {
+                upcoming.forEach { e ->
+                    add(eventObj(e) {
+                        addProperty("start", DateTimeParser.parseToString(e.startTime) ?: "Unbekannt")
+                        addProperty("end", DateTimeParser.parseToString(e.endTime) ?: "Unbekannt")
+                    })
+                }
+            })
+        }
+    }
+
+    private fun buildEventConfig(player: Player): JsonObject {
+        val session = plugin.eventManager.getSession(player.uniqueId)
+        if (session == null || session.mode != EventManager.SessionMode.BUILD) {
+            return JsonObject().apply {
+                addProperty("title", "Event-Konfiguration")
+                addProperty("available", false)
+                addProperty("error", "Du baust gerade an keinem Event")
+            }
+        }
+        val config = plugin.store.eventConfigStore.getConfig(session.eventId)
+        val gamerules = JsonArray()
+        de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.forEach { key ->
+            gamerules.add(JsonObject().apply {
+                addProperty("key", key)
+                addProperty("enabled", config.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true)
+            })
+        }
+        val effectItems = listOf("SPEED", "JUMP_BOOST", "NIGHT_VISION", "FIRE_RESISTANCE", "RESISTANCE", "STRENGTH", "SATURATION")
+        val effects = JsonArray()
+        effectItems.forEach { name ->
+            val level = config.effects.firstOrNull { it.type == name }?.let { it.amplifier + 1 } ?: 0
+            effects.add(JsonObject().apply {
+                addProperty("type", name)
+                addProperty("level", level)
+            })
+        }
+        val hasCustomInv = config.startingInventory.any { it != null }
+        return JsonObject().apply {
+            addProperty("title", "Event-Konfiguration")
+            addProperty("available", true)
+            addProperty("eventId", session.eventId)
+            addProperty("gameMode", config.gameMode.name)
+            addProperty("advanceTime", config.advanceTime)
+            addProperty("fixedTime", config.fixedTime)
+            addProperty("hasCustomInventory", hasCustomInv)
+            add("gamerules", gamerules)
+            add("effects", effects)
+            add("gameModes", JsonArray().apply { GameMode.entries.filter { it != GameMode.SPECTATOR || true }.forEach { add(it.name) } })
+        }
+    }
+
+    private fun buildImage(player: Player, filter: String): JsonObject {
+        val page = filter.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        if (plugin.imageManager.isBanned(player.uniqueId)) {
+            return JsonObject().apply {
+                addProperty("title", "Bilder")
+                addProperty("error", "Du bist für die Bilder-Funktion gesperrt!")
+            }
+        }
+        val images = plugin.imageManager.listImages(player.uniqueId)
+        val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
+        val pageSize = 21
+        val totalPages = if (images.isEmpty()) 1 else ((images.size - 1) / pageSize) + 1
+        val safePage = page.coerceIn(0, totalPages - 1)
+        val items = JsonArray()
+        images.drop(safePage * pageSize).take(pageSize).forEach { items.add(it) }
+        return JsonObject().apply {
+            addProperty("title", "Bilder")
+            addProperty("page", safePage)
+            addProperty("totalPages", totalPages)
+            addProperty("count", images.size)
+            addProperty("limit", limit)
+            add("items", items)
+        }
+    }
+
+    private fun buildEditor(player: Player, filter: String): JsonObject {
+        val menuId = if (EditableMenus.menu(filter) != null) filter else EditableMenus.MAIN
+        val def = EditableMenus.menu(menuId) ?: EditableMenus.main
+        val playerLayout = plugin.store.menuLayoutStore.getLayout(player.uniqueId, menuId)
+        val preset = plugin.store.menuLayoutStore.preset(player.uniqueId)
+        val buttons = JsonArray()
+        def.buttons.forEach { b ->
+            buttons.add(JsonObject().apply {
+                addProperty("id", b.id)
+                addProperty("label", b.label)
+                addProperty("icon", b.material.key.key)
+                addProperty("defaultSlot", b.defaultSlot)
+                addProperty("slot", playerLayout.slots[b.id] ?: b.defaultSlot)
+                addProperty("hidden", b.id in playerLayout.hidden)
+                addProperty("level", b.level)
+            })
+        }
+        val menus = JsonArray()
+        EditableMenus.menus.forEach { m ->
+            menus.add(JsonObject().apply {
+                addProperty("id", m.id)
+                addProperty("name", m.displayName)
+            })
+        }
+        return JsonObject().apply {
+            addProperty("title", "Menü bearbeiten")
+            addProperty("menuId", menuId)
+            addProperty("menuName", def.displayName)
+            addProperty("preset", preset.name)
+            addProperty("presetLabel", preset.displayName)
+            add("buttons", buttons)
+            add("menus", menus)
+            add("contentSlots", JsonArray().apply { EditableMenus.contentSlots.forEach { add(it) } })
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Actions
+    // ------------------------------------------------------------------
+
+    private fun dispatchAction(player: Player, menu: String, action: String, doc: JsonObject) {
+        when (menu) {
+            "main" -> handleMainAction(player, action, doc)
+            "settings" -> handleSettingsAction(player, action, doc)
+            "toggles" -> handleTogglesAction(player, action, doc)
+            "vault" -> handleVaultAction(player, action, doc)
+            "vault_list" -> handleVaultListAction(player, action, doc)
+            "border" -> handleBorderAction(player, action, doc)
+            "scoreboard" -> handleScoreboardAction(player, action, doc)
+            "events" -> handleEventsAction(player, action, doc)
+            "event_config" -> handleEventConfigAction(player, action, doc)
+            "image" -> handleImageAction(player, action, doc)
+            "editor" -> handleEditorAction(player, action, doc)
+        }
+    }
+
+    private fun handleMainAction(player: Player, action: String, doc: JsonObject) {
+        if (action != "click") return
+        when (doc.string("button")) {
+            "images" -> {
+                if (BedrockUtil.isBedrock(player) || plugin.imageManager.isBanned(player.uniqueId)) return
+                openGui(player, "image")
+            }
+            "events" -> openGui(player, "events")
+            "lobby" -> {
+                if (plugin.eventManager.getSession(player.uniqueId) != null) return
+                if (plugin.lobbyManager.isInLobby(player.uniqueId)) {
+                    if (plugin.lobbyManager.locked && !player.hasPermission("diawars.admin")) {
+                        player.sendMessage(mm("<red>Die Lobby ist derzeit gesperrt! Du kannst sie nicht verlassen.</red>"))
+                    } else if (plugin.lobbyManager.leaveLobby(player)) {
+                        player.sendMessage(mm("<green>Du hast die Lobby verlassen.</green>"))
+                    }
+                } else {
+                    if (plugin.pvpManager.isInFight(player.uniqueId)) {
+                        val remaining = plugin.pvpManager.fightTimeRemainingText(player.uniqueId)
+                        player.sendMessage(mm("<red>Du kannst die Lobby nicht während eines Kampfes betreten!</red>\n\n<gray>Verbleibende Zeit:</gray> <yellow>$remaining</yellow>"))
+                    } else if (plugin.lobbyManager.sendToLobby(player)) {
+                        player.sendMessage(mm("<green>Willkommen in der Lobby!</green>"))
+                    } else {
+                        player.sendMessage(mm("<red>Die Lobby konnte nicht geladen werden!</red>"))
+                    }
+                }
+                refresh(player, "main")
+            }
+            "settings" -> openGui(player, "settings")
+            "vault" -> openGui(player, "vault")
+            "toggles" -> openGui(player, "toggles")
+            "report" -> plugin.reportManager.openDialog(player)
+            "bug" -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            "playtime" -> plugin.playtimeManager.openStats(player)
+            "mods" -> {
+                if (BedrockUtil.isBedrock(player)) return
+                plugin.modWhitelistManager.openDialog(player)
+            }
+        }
+    }
+
+    private fun handleSettingsAction(player: Player, action: String, doc: JsonObject) {
+        if (action != "click") return
+        when (doc.string("button")) {
+            "border" -> openGui(player, "border")
+            "scoreboard" -> openGui(player, "scoreboard")
+        }
+    }
+
+    private fun handleTogglesAction(player: Player, action: String, doc: JsonObject) {
+        if (action != "click") return
+        when (doc.string("button")) {
+            "pvp" -> {
+                val result = plugin.pvpManager.togglePvP(player.uniqueId)
+                if (result == PvPManager.ToggleResult.ALREADY_PENDING) {
+                    plugin.pvpManager.cancelToggle(player.uniqueId)
+                }
+                refresh(player, "toggles")
+            }
+            "selfkill" -> {
+                if (!plugin.pvpManager.isInFight(player.uniqueId)) player.health = 0.0
+            }
+            "nightvision" -> {
+                val next = plugin.nightVisionManager.toggle(player)
+                if (next == null) {
+                    player.sendMessage(mm("<red>Nachtsicht ist derzeit deaktiviert!</red>"))
+                } else {
+                    player.sendMessage(mm(if (next) "<green>✓ Nachtsicht aktiviert!</green>" else "<gray>Nachtsicht deaktiviert.</gray>"))
+                }
+                refresh(player, "toggles")
+            }
+            "inventory" -> {
+                val item = player.inventory.itemInMainHand
+                when (item.type) {
+                    in de.davidsw.diawars.util.MaterialSets.SHULKER_BOXES -> {
+                        if (!plugin.shulkerAccessManager.openHeldShulker(player)) {
+                            player.sendMessage(mm("<red>Diese Shulker-Box konnte nicht geöffnet werden!</red>"))
+                        }
+                    }
+                    org.bukkit.Material.ENDER_CHEST -> plugin.shulkerAccessManager.openHeldEnderChest(player)
+                    else -> player.sendMessage(mm("<red>Du musst eine Shulker-Box oder eine Enderkiste in der Hand haben!</red>"))
+                }
+            }
+        }
+    }
+
+    private fun handleVaultAction(player: Player, action: String, doc: JsonObject) {
+        if (action != "click") return
+        when (doc.string("button")) {
+            "list" -> openGui(player, "vault_list")
+            "claim" -> {
+                handleVaultClaim(player)
+                refresh(player, "vault")
+            }
+            "invite" -> {
+                if (plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId) == null) return
+                plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_INVITE)
+            }
+            "ban" -> {
+                val claim = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId) ?: return
+                if (claim.invited.isEmpty()) return
+                plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_BAN)
+            }
+        }
+    }
+
+    private fun handleVaultClaim(player: Player) {
+        val claims = plugin.store.vaultClaimStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        if (team == null) {
+            player.sendMessage(mm("<red>Du bist in keinem Team!</red>"))
+            return
+        }
+        if (claims.hasClaimedAnyVault(player.uniqueId)) {
+            val claim = claims.getClaimByOwner(player.uniqueId)
+            if (claim == null) {
+                player.sendMessage(mm("<red>Du hast kein Vault beansprucht!</red>"))
+                return
+            }
+            val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
+            claims.unclaim(claim.vaultId)
+            player.sendMessage(mm("<yellow>Du hast dein Vault <gold>$vaultName</gold> freigegeben.</yellow>"))
+            return
+        }
+        val vault = plugin.vaultManager.findNearbyVault(player.location)
+        if (vault == null) {
+            player.sendMessage(mm("<red>Du musst in der Nähe eines Vaults stehen um es zu beanspruchen!</red>"))
+            return
+        }
+        if (vault.team != team) {
+            player.sendMessage(mm("<red>Dieses Vault gehört nicht deinem Team!</red>"))
+            return
+        }
+        val existingClaim = claims.getClaim(vault.id)
+        if (existingClaim != null) {
+            val owner = PlayerNameCache.nameOf(existingClaim.owner)
+            player.sendMessage(mm("<red>Dieses Vault wurde bereits von <gold>$owner</gold> beansprucht!</red>"))
+            return
+        }
+        claims.claim(vault.id, player.uniqueId)
+        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${vault.displayName}</gold> beansprucht!</green>"))
+    }
+
+    private fun handleVaultListAction(player: Player, action: String, doc: JsonObject) {
+        if (action == "click") {
+            val id = doc.string("id") ?: return
+            val vault = plugin.vaultManager.getVaultById(id) ?: return
+            val claims = plugin.store.vaultClaimStore
+            val diamonds = plugin.store.vaultDiamondStore
+            val claim = claims.getClaim(vault.id)
+            val vaultDiamonds = diamonds.getVaultCount(vault.id)
+            val statusText = if (claim != null) {
+                val ownerName = PlayerNameCache.nameOf(claim.owner)
+                "<green>Beansprucht</green> <gray>von</gray> <white>$ownerName</white>"
+            } else "<yellow>Frei</yellow>"
+            val teamColor = when (vault.team) { Team.TEAM_A -> "green"; Team.TEAM_B -> "blue" }
+            player.sendMessage(mm("<$teamColor>${vault.displayName}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray> <gray>|</gray> <white>${vault.world} X ${vault.minX}..${vault.maxX}, Z ${vault.minZ}..${vault.maxZ}</white>"))
+        }
+    }
+
+    private fun handleBorderAction(player: Player, action: String, doc: JsonObject) {
+        val prefs = plugin.store.borderPreferencesStore
+        when (action) {
+            "toggle" -> prefs.setEnabled(player.uniqueId, !prefs.getPreference(player.uniqueId).enabled)
+            "particle" -> {
+                val types = listOf("REDSTONE","FLAME","GLOW","END_ROD","SOUL","ENCHANT","PORTAL","HEART")
+                val current = prefs.getPreference(player.uniqueId).particleType
+                val next = types[(types.indexOf(current).let { if (it >= 0) it else 0 } + 1) % types.size]
+                prefs.setParticleType(player.uniqueId, next)
+            }
+            "color" -> {
+                val names = listOf("YELLOW","RED","BLUE","GREEN","ORANGE","PURPLE","WHITE","AQUA")
+                val current = colorToName(prefs.getPreference(player.uniqueId).color)
+                val next = names[(names.indexOf(current).let { if (it >= 0) it else 0 } + 1) % names.size]
+                prefs.setColor(player.uniqueId, de.davidsw.diawars.util.ColorParser.parseOrDefault(next))
+            }
+            "distance" -> {
+                val delta = doc.int("delta")
+                val current = prefs.getPreference(player.uniqueId).renderDistance
+                prefs.setRenderDistance(player.uniqueId, (current + delta).coerceIn(8, 64))
+            }
+            "density_h" -> prefs.setHorizontalDensity(player.uniqueId, prefs.getPreference(player.uniqueId).density.horizontal + doc.int("delta"))
+            "density_v" -> prefs.setVerticalDensity(player.uniqueId, prefs.getPreference(player.uniqueId).density.vertical + doc.int("delta"))
+            "amount" -> prefs.setAmount(player.uniqueId, (prefs.getPreference(player.uniqueId).amount + doc.int("delta")).coerceIn(1, 10))
+            "reset" -> prefs.resetToDefault(player.uniqueId)
+        }
+        refresh(player, "border")
+    }
+
+    private fun handleScoreboardAction(player: Player, action: String, doc: JsonObject) {
+        val store = plugin.store.scoreboardPreferencesStore
+        when (action) {
+            "toggle_sidebar" -> store.setSidebarEnabled(player.uniqueId, !store.isSidebarEnabled(player.uniqueId))
+            "toggle_component" -> {
+                val comp = runCatching { ScoreboardComponent.valueOf(doc.string("component") ?: "") }.getOrNull() ?: return
+                store.toggleComponent(player.uniqueId, comp)
+            }
+            "reset" -> store.resetToDefault(player.uniqueId)
+        }
+        refresh(player, "scoreboard")
+    }
+
+    private val cancelArmedAt = mutableMapOf<UUID, Long>()
+    private fun isCancelArmed(playerId: UUID): Boolean {
+        val armedAt = cancelArmedAt[playerId] ?: return false
+        val armed = System.currentTimeMillis() - armedAt in 0 until 15_000L
+        if (!armed) cancelArmedAt.remove(playerId)
+        return armed
+    }
+
+    private fun handleEventsAction(player: Player, action: String, doc: JsonObject) {
+        when (action) {
+            "create" -> {
+                if (plugin.eventManager.getSession(player.uniqueId) != null) return
+                plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.EVENT_CREATE)
+            }
+            "resume" -> {
+                if (plugin.eventManager.getSession(player.uniqueId) != null) return
+                val id = doc.string("id")
+                val result = if (id.isNullOrBlank()) plugin.eventManager.resumeBuilding(player)
+                else plugin.eventManager.resumeBuilding(player, id)
+                respond(player, result)
+                refresh(player, "events")
+            }
+            "submit" -> {
+                respond(player, plugin.eventManager.submitEvent(player))
+                refresh(player, "events")
+            }
+            "cancel" -> {
+                val session = plugin.eventManager.getSession(player.uniqueId)
+                if (session == null || session.mode != EventManager.SessionMode.BUILD) {
+                    respond(player, plugin.eventManager.cancelEvent(player))
+                    refresh(player, "events")
+                    return
+                }
+                if (!isCancelArmed(player.uniqueId)) {
+                    cancelArmedAt[player.uniqueId] = System.currentTimeMillis()
+                    sendData(player, "events", "", buildEvents(player).apply { addProperty("cancelArmed", true) })
+                } else {
+                    cancelArmedAt.remove(player.uniqueId)
+                    respond(player, plugin.eventManager.cancelEvent(player))
+                    refresh(player, "events")
+                }
+            }
+            "leave" -> {
+                respond(player, plugin.eventManager.leaveEvent(player))
+                refresh(player, "events")
+            }
+            "config" -> {
+                val session = plugin.eventManager.getSession(player.uniqueId)
+                if (session == null || session.mode != EventManager.SessionMode.BUILD) return
+                openGui(player, "event_config")
+            }
+            "join" -> {
+                val id = doc.string("id") ?: return
+                respond(player, plugin.eventManager.joinEvent(player, id))
+                refresh(player, "events")
+            }
+            "upcoming_info" -> {
+                val id = doc.string("id") ?: return
+                val event = plugin.store.eventStore.getEvent(id) ?: return
+                val startText = DateTimeParser.parseToString(event.startTime) ?: "Unbekannt"
+                val endText = DateTimeParser.parseToString(event.endTime) ?: "Unbekannt"
+                player.sendMessage(mm("<gold>${escape(event.name)}</gold> <gray>startet am</gray> <yellow>$startText</yellow> <gray>und endet am</gray> <yellow>$endText</yellow>"))
+            }
+        }
+    }
+
+    private fun handleEventConfigAction(player: Player, action: String, doc: JsonObject) {
+        val session = plugin.eventManager.getSession(player.uniqueId)
+        if (session == null || session.mode != EventManager.SessionMode.BUILD) return
+        val eventId = session.eventId
+        val configStore = plugin.store.eventConfigStore
+        when (action) {
+            "gamemode" -> configStore.update(eventId) { cfg ->
+                val modes = GameMode.entries.toList()
+                val idx = modes.indexOf(cfg.gameMode).takeIf { it >= 0 } ?: 0
+                cfg.copy(gameMode = modes[(idx + 1) % modes.size])
+            }
+            "time_mode" -> {
+                configStore.update(eventId) { it.copy(advanceTime = !it.advanceTime) }
+                plugin.eventManager.applyTimeConfig(eventId)
+            }
+            "time_delta" -> {
+                val delta = doc.int("delta")
+                if (!configStore.getConfig(eventId).advanceTime) {
+                    configStore.update(eventId) { it.copy(fixedTime = ((it.fixedTime + delta) % 24000 + 24000) % 24000) }
+                    plugin.eventManager.applyTimeConfig(eventId)
+                }
+            }
+            "inv_save" -> {
+                configStore.update(eventId) {
+                    it.copy(
+                        startingInventory = player.inventory.storageContents.toList(),
+                        startingArmor = player.inventory.armorContents.toList(),
+                        startingOffHand = player.inventory.itemInOffHand.clone(),
+                    )
+                }
+                player.sendMessage(mm("<green>✓ Aktuelles Inventar als Start-Inventar gespeichert!</green>"))
+            }
+            "inv_clear" -> {
+                configStore.update(eventId) { it.copy(startingInventory = emptyList(), startingArmor = emptyList(), startingOffHand = null) }
+                player.sendMessage(mm("<yellow>Start-Inventar wurde geleert.</yellow>"))
+            }
+            "gamerule" -> {
+                val key = doc.string("key") ?: return
+                if (key !in de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE) return
+                configStore.update(eventId) { cfg ->
+                    val current = cfg.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true
+                    cfg.copy(gameRules = cfg.gameRules + (key to !current))
+                }
+            }
+            "effect" -> {
+                val effectName = doc.string("type") ?: return
+                val rightClick = doc.bool("rightClick")
+                val allowed = setOf("SPEED","JUMP_BOOST","NIGHT_VISION","FIRE_RESISTANCE","RESISTANCE","STRENGTH","SATURATION")
+                if (effectName !in allowed) return
+                configStore.update(eventId) { cfg ->
+                    val currentLevel = (cfg.effects.firstOrNull { it.type == effectName }?.amplifier ?: -1) + 1
+                    val newLevel = if (rightClick) (currentLevel - 1).coerceAtLeast(0)
+                    else if (currentLevel >= 5) 0 else currentLevel + 1
+                    val filtered = cfg.effects.filterNot { it.type == effectName }
+                    cfg.copy(effects = if (newLevel == 0) filtered else filtered + EventPotionEffect(effectName, newLevel - 1))
+                }
+            }
+        }
+        refresh(player, "event_config")
+    }
+
+    private fun handleImageAction(player: Player, action: String, doc: JsonObject) {
+        when (action) {
+            "upload" -> plugin.imageManager.requestUploadUi(player)
+            "get" -> {
+                val file = doc.string("file") ?: return
+                val result = plugin.imageManager.giveImage(player, player.uniqueId, file)
+                when (result) {
+                    is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
+                    is ImageManager.Result.Error -> player.sendMessage(mm(result.message))
+                }
+            }
+        }
+    }
+
+    private fun handleEditorAction(player: Player, action: String, doc: JsonObject) {
+        val menuId = doc.string("menuId") ?: return
+        if (EditableMenus.menu(menuId) == null) return
+        val uid = player.uniqueId
+        when (action) {
+            "move" -> {
+                val button = doc.string("button") ?: return
+                val toSlot = doc.int("toSlot")
+                plugin.store.menuLayoutStore.moveButton(uid, menuId, button, toSlot)
+            }
+            "toggle_hidden" -> {
+                val button = doc.string("button") ?: return
+                val layout = plugin.store.menuLayoutStore.getLayout(uid, menuId)
+                plugin.store.menuLayoutStore.setHidden(uid, menuId, button, !layout.isHidden(button))
+            }
+            "preset" -> {
+                val preset = runCatching { de.davidsw.diawars.menu.MenuPreset.valueOf(doc.string("preset") ?: "") }.getOrNull() ?: return
+                plugin.store.menuLayoutStore.applyPreset(uid, preset)
+            }
+            "reset_menu" -> plugin.store.menuLayoutStore.resetMenu(uid, menuId)
+            "reset_all" -> plugin.store.menuLayoutStore.resetAll(uid)
+        }
+        refresh(player, "editor", menuId)
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private fun layout(player: Player, def: EditableMenus.EditableMenuDef): MenuLayout =
+        plugin.store.menuLayoutStore.getLayout(player.uniqueId, def.id)
+
+    private fun buttonJson(id: String, label: String, icon: String, lore: List<String>, slot: Int, enabled: Boolean = true, glow: Boolean = false): JsonObject =
+        JsonObject().apply {
+            addProperty("id", id)
+            addProperty("label", label)
+            addProperty("icon", icon)
+            addProperty("enabled", enabled)
+            addProperty("glow", glow)
+            addProperty("slot", slot)
+            add("lore", JsonArray().apply { lore.forEach { add(it) } })
+        }
+
+    private fun refresh(player: Player, section: String, filter: String = "") {
+        sendData(player, section, filter, buildSection(player, section, filter))
+    }
+
+    private fun sendData(player: Player, section: String, filter: String, data: JsonObject) {
+        val answer = JsonObject().apply {
+            addProperty("section", section)
+            addProperty("filter", filter)
+            add("data", data)
+        }
+        send(player, MenuModListener.DATA_CHANNEL, answer)
+    }
+
+    private fun send(player: Player, channel: String, payload: JsonObject): Boolean = try {
+        player.sendPluginMessage(plugin, channel, ImageListener.writeVarIntPrefixedUtf8(payload.toString()))
+        true
+    } catch (e: Exception) {
+        plugin.logger.warning("Could not send menu GUI payload '$channel' to ${player.name}: ${e.message}")
+        false
+    }
+
+    private fun respond(player: Player, result: EventManager.Result) {
+        when (result) {
+            is EventManager.Result.Success -> player.sendMessage(mm(result.message))
+            is EventManager.Result.Error -> player.sendMessage(mm(result.message))
+        }
+    }
+
+    private fun colorToName(color: org.bukkit.Color): String = when (color) {
+        org.bukkit.Color.RED -> "RED"
+        org.bukkit.Color.BLUE -> "BLUE"
+        org.bukkit.Color.GREEN -> "GREEN"
+        org.bukkit.Color.YELLOW -> "YELLOW"
+        org.bukkit.Color.ORANGE -> "ORANGE"
+        org.bukkit.Color.PURPLE -> "PURPLE"
+        org.bukkit.Color.WHITE -> "WHITE"
+        org.bukkit.Color.AQUA -> "AQUA"
+        else -> "${color.red},${color.green},${color.blue}"
+    }
+
+    private fun JsonObject.string(key: String): String? =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asString
+
+    private fun JsonObject.int(key: String, fallback: Int = 0): Int =
+        get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: fallback
+
+    private fun JsonObject.bool(key: String, fallback: Boolean = false): Boolean =
+        get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: fallback
+
+    fun clearPlayer(playerId: UUID) {
+        cancelArmedAt.remove(playerId)
+    }
+}

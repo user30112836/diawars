@@ -104,5 +104,6 @@ class MenuListener(private val plugin: Diawars): Listener {
         plugin.menu.vaultListMenu.clearCache(playerId)
         plugin.menu.eventMenu.clearCache(playerId)
         plugin.menu.imageMenu.clearCache(playerId)
+        runCatching { plugin.menuGuiManager.clearPlayer(playerId) }
     }
 }
