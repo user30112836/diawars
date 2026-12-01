@@ -460,8 +460,8 @@ class AdminGuiManager(private val plugin: Diawars) {
         return when (parts.getOrNull(0)?.lowercase()) {
             "player" -> buildPlaytimePlayer(parts.getOrNull(1) ?: "")
             "top" -> buildPlaytimeTop(parts.getOrNull(1) ?: "total", parts.getOrNull(2)?.toIntOrNull() ?: 10)
-            "server" -> buildPlaytimeServer(parts.getOrNull(1)?.toIntOrNull() ?: 24)
-            else -> buildPlaytimeServer(24)
+            "server" -> buildPlaytimeServer(parts.getOrNull(1)?.toIntOrNull() ?: 1440)
+            else -> buildPlaytimeServer(1440)
         }
     }
 
@@ -470,42 +470,10 @@ class AdminGuiManager(private val plugin: Diawars) {
             ?: return JsonObject().apply { addProperty("error", "Dieser Spieler ist unbekannt!") }
         val name = target.name ?: raw
         val uuid = target.uniqueId
-        val now = System.currentTimeMillis()
-        val totals = plugin.playtimeManager.getLiveTotals(uuid, now)
-        val current = plugin.playtimeManager.getCurrentLoginDuration(uuid, now)
-        val last = plugin.store.playtimeStore.getLastLogin(uuid)
-        val longest = plugin.store.playtimeStore.getLongestLogin(uuid)
-        val liveLongest = maxOf(longest?.durationMs ?: 0L, current ?: 0L)
-
-        return JsonObject().apply {
-            addProperty("mode", "player")
-            addProperty("name", name)
-            addProperty("uuid", uuid.toString())
-            addProperty("totalMs", totals.values.sum())
-            add("categories", JsonObject().apply {
-                de.davidsw.diawars.stores.PlaytimeCategory.entries.forEach { cat ->
-                    addProperty(cat.name, totals[cat] ?: 0L)
-                }
-            })
-            if (current != null) addProperty("currentMs", current) else add("currentMs", null)
-            addProperty("longestMs", liveLongest)
-            plugin.playtimeManager.getActiveWorld(uuid)?.let { addProperty("currentWorld", it) }
-            plugin.playtimeManager.getActiveCategory(uuid)?.let { addProperty("currentCategory", it.name) }
-            if (last != null) {
-                add("last", JsonObject().apply {
-                    addProperty("startedAt", last.startedAt)
-                    addProperty("durationMs", last.durationMs)
-                })
-            }
-            val recent = JsonArray()
-            plugin.store.playtimeStore.getRecentLogins(uuid, 5).forEach { login ->
-                recent.add(JsonObject().apply {
-                    addProperty("startedAt", login.startedAt)
-                    addProperty("durationMs", login.durationMs)
-                })
-            }
-            add("recent", recent)
-        }
+        val stats = plugin.playtimeManager.buildStatsJson(uuid, name)
+        stats.addProperty("mode", "player")
+        stats.addProperty("uuid", uuid.toString())
+        return stats
     }
 
     private fun buildPlaytimeTop(kind: String, limit: Int): JsonObject {
@@ -537,15 +505,16 @@ class AdminGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildPlaytimeServer(hours: Int): JsonObject {
-        val windowHours = hours.coerceIn(1, 24 * 14)
+    private fun buildPlaytimeServer(minutes: Int): JsonObject {
+        val windowMinutes = minutes.coerceIn(5, 60 * 24 * 45) // 5 min .. 45 days
         val now = System.currentTimeMillis()
-        val since = now - windowHours * 3_600_000L
-        val samples = plugin.store.playtimeStore.getOnlineSamples(since)
+        val since = now - windowMinutes * 60_000L
+        val samples = plugin.store.playtimeStore.getOnlineSamples(since, 5000)
         val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
         return JsonObject().apply {
             addProperty("mode", "server")
-            addProperty("hours", windowHours)
+            addProperty("minutes", windowMinutes)
+            addProperty("hours", windowMinutes / 60)
             addProperty("current", current)
             addProperty("samplesCount", samples.size)
             if (samples.isNotEmpty()) {
@@ -553,14 +522,15 @@ class AdminGuiManager(private val plugin: Diawars) {
                 addProperty("max", samples.maxOf { it.onlineCount })
                 addProperty("avg", samples.map { it.onlineCount }.average())
             }
-            val recent = JsonArray()
-            samples.takeLast(12).forEach { sample ->
-                recent.add(JsonObject().apply {
+            val arr = JsonArray()
+            samples.forEach { sample ->
+                arr.add(JsonObject().apply {
                     addProperty("sampledAt", sample.sampledAt)
                     addProperty("onlineCount", sample.onlineCount)
                 })
             }
-            add("recent", recent)
+            add("samples", arr)
+            add("recent", arr) // compatibility
         }
     }
 

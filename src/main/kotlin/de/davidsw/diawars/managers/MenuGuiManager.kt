@@ -9,6 +9,7 @@ import de.davidsw.diawars.menu.EditableMenus
 import de.davidsw.diawars.menu.MenuLayout
 import de.davidsw.diawars.stores.EventPotionEffect
 import de.davidsw.diawars.stores.EventState
+import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.ScoreboardComponent
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.DateTimeParser
@@ -155,8 +156,11 @@ class MenuGuiManager(private val plugin: Diawars) {
 
         val playtimeTotal = plugin.playtimeManager.getLiveTotalMs(player.uniqueId)
         val playtimeSession = plugin.playtimeManager.getCurrentLoginDuration(player.uniqueId)
+        val playtimeModes = plugin.playtimeManager.getLiveTotalsByMode(player.uniqueId)
         btn("playtime", "Spielzeit", "clock", listOf(
             "Gesamt: ${plugin.playtimeManager.formatDuration(playtimeTotal)}",
+            "Spielen: ${plugin.playtimeManager.formatDuration(playtimeModes[PlaytimeMode.PLAYING] ?: 0L)}",
+            "Bauen: ${plugin.playtimeManager.formatDuration(playtimeModes[PlaytimeMode.BUILDING] ?: 0L)}",
             "Aktuelle Sitzung: ${playtimeSession?.let { plugin.playtimeManager.formatDuration(it) } ?: "offline"}",
         ))
 
