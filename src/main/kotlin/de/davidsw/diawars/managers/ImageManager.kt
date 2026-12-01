@@ -277,9 +277,22 @@ class ImageManager(private val plugin: Diawars) {
         dropHash(owner, file)
         if (deleted) {
             synchronized(imageListLock) { imageListCache[owner]?.remove(file) }
+            plugin.store.imageDisplayNameStore.remove(owner, file)
+            cleanupSplitPattern(owner, file)
             replaceMapsWithPlaceholder(owner, file)
         }
         return deleted
+    }
+
+    private fun cleanupSplitPattern(owner: UUID, file: String) {
+        val base = splitPartBase(file) ?: return
+        val hasOther = listImages(owner).any { splitPartBase(it) == base }
+        if (!hasOther) plugin.store.imageSplitPatternStore.remove(owner, base)
+    }
+
+    private fun splitPartBase(file: String): String? {
+        val match = Regex("^(.*) \\(\\d+\\)$").matchEntire(file) ?: return null
+        return match.groupValues[1]
     }
 
     fun deleteAllImages(owner: UUID): Int {
@@ -299,6 +312,8 @@ class ImageManager(private val plugin: Diawars) {
             hashCache.keys.removeIf { it.startsWith("$owner/") }
         }
         synchronized(imageListLock) { imageListCache.remove(owner) }
+        plugin.store.imageDisplayNameStore.removeAll(owner)
+        plugin.store.imageSplitPatternStore.removeAll(owner)
         if (count > 0) {
             replaceMapsWithPlaceholder(owner, null)
         }
@@ -455,9 +470,11 @@ class ImageManager(private val plugin: Diawars) {
     /**
      * Handles a split upload name pre-check. Rejects the whole grid when any
      * name is invalid or already taken, or when the image limit has no
-     * headroom for all segments; answers with ok = true otherwise.
+     * headroom for all segments; answers with ok = true otherwise. When the
+     * client also sends the grid layout (rows/cols/base), the pattern is stored
+     * so the gallery can render it in the correct shape.
      */
-    fun handleNameCheck(player: Player, names: List<String>) {
+    fun handleNameCheck(player: Player, names: List<String>, rows: Int = 0, cols: Int = 0, base: String? = null) {
         if (isBanned(player.uniqueId)) {
             sendCheckOk(player, false, "<red>Du bist für die Bilder-Funktion gesperrt!</red>")
             return
@@ -484,8 +501,18 @@ class ImageManager(private val plugin: Diawars) {
                 "<red>Du hast bereits ein Bild mit dem Namen <yellow>$taken</yellow>! Die Aufteilung wurde abgebrochen — wähle einen anderen Namen.</red>")
             return
         }
+        if (rows > 0 && cols > 0 && rows * cols == names.size) {
+            val patternBase = base?.trim()?.takeIf { isValidUploadNameBase(it) }
+            if (patternBase != null) {
+                plugin.store.imageSplitPatternStore.set(player.uniqueId, patternBase, rows, cols)
+            }
+        }
         sendCheckOk(player, true, null)
     }
+
+    /** Base name for a split group (no brackets), used for pattern metadata. */
+    private fun isValidUploadNameBase(name: String): Boolean =
+        name.isNotEmpty() && name.length <= 32 && !name.contains('(') && !name.contains(')') && isValidFileName(name)
 
     private fun sendCheckOk(player: Player, ok: Boolean, error: String?) {
         val root = JsonObject().apply {

@@ -37,7 +37,7 @@ class MenuGuiManager(private val plugin: Diawars) {
     /** Rows the client mod can actually show, reported once per screen/init. */
     private val imageRows = mutableMapOf<UUID, Int>()
 
-    private data class GalleryEntry(val file: String, val mapId: Int)
+    private data class GalleryEntry(val file: String, val label: String, val mapId: Int)
     private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
 
     /** Split uploads are stored as "base (k)" — show them as one gallery row. */
@@ -518,31 +518,48 @@ class MenuGuiManager(private val plugin: Diawars) {
         val groups = mutableListOf<GalleryGroup>()
         val byBase = mutableMapOf<String, GalleryGroup>()
         for (file in images) {
-            val match = splitPartRegex.matchEntire(file)
+            val label = plugin.store.imageDisplayNameStore.displayName(player.uniqueId, file)
+            val match = splitPartRegex.matchEntire(label)
             if (match == null) {
-                groups += GalleryGroup(file, mutableListOf(GalleryEntry(file, mapIdOf(file))), false)
+                groups += GalleryGroup(label, mutableListOf(GalleryEntry(file, label, mapIdOf(file))), false)
             } else {
                 val base = match.groupValues[1]
                 val group = byBase.getOrPut(base) {
                     GalleryGroup(base, mutableListOf(), true).also { groups += it }
                 }
-                group.parts += GalleryEntry(file, mapIdOf(file))
+                group.parts += GalleryEntry(file, label, mapIdOf(file))
             }
         }
         val totalPages = if (groups.isEmpty()) 1 else ((groups.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
         val items = JsonArray()
         groups.drop(safePage * pageSize).take(pageSize).forEach { group ->
+            if (group.isGroup) {
+                group.parts.sortBy { part ->
+                    splitPartRegex.matchEntire(part.file)?.groupValues?.get(2)?.toIntOrNull() ?: Int.MAX_VALUE
+                }
+            }
             items.add(JsonObject().apply {
-                addProperty("file", group.label)
+                addProperty("file", group.parts.firstOrNull()?.file ?: group.label)
+                addProperty("label", group.label)
                 addProperty("mapId", group.parts.firstOrNull()?.mapId ?: -1)
                 addProperty("group", group.isGroup)
                 if (group.isGroup) {
+                    val realBase = splitPartRegex.matchEntire(group.parts.firstOrNull()?.file ?: "")
+                        ?.groupValues?.get(1)
+                    val pattern = realBase?.let { plugin.store.imageSplitPatternStore.get(player.uniqueId, it) }
+                    if (pattern != null) {
+                        addProperty("rows", pattern.rows)
+                        addProperty("cols", pattern.cols)
+                    }
                     val partsArray = JsonArray()
                     group.parts.forEach { part ->
                         partsArray.add(JsonObject().apply {
                             addProperty("file", part.file)
+                            addProperty("label", part.label)
                             addProperty("mapId", part.mapId)
+                            val no = splitPartRegex.matchEntire(part.file)?.groupValues?.get(2)?.toIntOrNull()
+                            if (no != null) addProperty("no", no)
                         })
                     }
                     add("parts", partsArray)
@@ -1023,6 +1040,40 @@ class MenuGuiManager(private val plugin: Diawars) {
                         is ImageManager.Result.Error -> player.sendMessage(mm(result.message))
                     }
                 }
+            }
+
+            "rename" -> {
+                val requested = doc.string("name")?.trim() ?: return
+                if (requested.isEmpty() || requested.length > 32 || requested.contains('(') || requested.contains(')')
+                    || !plugin.imageManager.isValidFileName(requested)) {
+                    player.sendMessage(mm("<red>Ungültiger Name! Buchstaben, Zahlen, . _ - und Leerzeichen (max. 32 Zeichen), keine Klammern.</red>"))
+                    return
+                }
+                val files = doc.get("files")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive }?.asString }
+                    ?: listOfNotNull(doc.string("file"))
+                if (files.isEmpty()) return
+                val owner = player.uniqueId
+                val aliases = plugin.store.imageDisplayNameStore
+                if (files.size == 1) {
+                    val file = files[0]
+                    if (!plugin.imageManager.hasImage(owner, file)) return
+                    if (aliases.displayName(owner, file) == requested) return
+                    aliases.setName(owner, file, requested)
+                    player.sendMessage(mm("<green>✓ Bild in <gold>${escape(requested)}</gold> umbenannt.</green>"))
+                } else {
+                    var changed = 0
+                    files.forEachIndexed { index, file ->
+                        if (!plugin.imageManager.hasImage(owner, file)) return@forEachIndexed
+                        val current = aliases.displayName(owner, file)
+                        val partNo = splitPartRegex.matchEntire(current)?.groupValues?.get(2)?.toIntOrNull() ?: (index + 1)
+                        aliases.setName(owner, file, "$requested ($partNo)")
+                        changed++
+                    }
+                    if (changed == 0) return
+                    player.sendMessage(mm("<green>✓ $changed Teile in <gold>${escape(requested)}</gold> umbenannt.</green>"))
+                }
+                refresh(player, "image", doc.string("page") ?: "0")
             }
         }
     }

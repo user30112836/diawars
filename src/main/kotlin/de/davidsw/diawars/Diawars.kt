@@ -92,8 +92,10 @@ import de.davidsw.diawars.stores.EventConfigStore
 import de.davidsw.diawars.stores.EventInventoryStore
 import de.davidsw.diawars.stores.EventStore
 import de.davidsw.diawars.stores.ImageBanStore
+import de.davidsw.diawars.stores.ImageDisplayNameStore
 import de.davidsw.diawars.stores.ImageLimitStore
 import de.davidsw.diawars.stores.ImageMapStore
+import de.davidsw.diawars.stores.ImageSplitPatternStore
 import de.davidsw.diawars.stores.MenuLayoutStore
 import de.davidsw.diawars.stores.MessageStore
 import de.davidsw.diawars.stores.ModRequestStore
@@ -148,6 +150,8 @@ class Store(
     val onboardingStore: OnboardingStore,
     val clientInfoStore: ClientInfoStore,
     val imageLimitStore: ImageLimitStore,
+    val imageDisplayNameStore: ImageDisplayNameStore,
+    val imageSplitPatternStore: ImageSplitPatternStore,
     val imageMapStore: ImageMapStore,
     val imageBanStore: ImageBanStore,
     val nightVisionStore: NightVisionStore,
@@ -165,7 +169,7 @@ class Store(
         lobbyStateStore, eventStateStore, eventStore, eventInventoryStore, eventConfigStore,
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
-        imageLimitStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
+        imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
         modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore,
     )
 
@@ -235,6 +239,8 @@ class Diawars : JavaPlugin() {
             onboardingStore = OnboardingStore(this),
             clientInfoStore = ClientInfoStore(this),
             imageLimitStore = ImageLimitStore(this),
+            imageDisplayNameStore = ImageDisplayNameStore(this),
+            imageSplitPatternStore = ImageSplitPatternStore(this),
             imageMapStore = ImageMapStore(this),
             imageBanStore = ImageBanStore(this),
             nightVisionStore = NightVisionStore(this),
