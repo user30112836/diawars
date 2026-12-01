@@ -37,6 +37,12 @@ class MenuGuiManager(private val plugin: Diawars) {
     /** Rows the client mod can actually show, reported once per screen/init. */
     private val imageRows = mutableMapOf<UUID, Int>()
 
+    private data class GalleryEntry(val file: String, val mapId: Int)
+    private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
+
+    /** Split uploads are stored as "base (k)" — show them as one gallery row. */
+    private val splitPartRegex = Regex("^(.+) \\((\\d+)\\)$")
+
     fun setImageRows(player: Player, rows: Int) {
         imageRows[player.uniqueId] = rows.coerceIn(1, 12)
     }
@@ -504,17 +510,43 @@ class MenuGuiManager(private val plugin: Diawars) {
         // Only the requested page goes over the wire. The client mod reports
         // how many rows fit its current GUI size; the rest go on later pages.
         val pageSize = imageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
-        val totalPages = if (images.isEmpty()) 1 else ((images.size - 1) / pageSize) + 1
-        val safePage = page.coerceIn(0, totalPages - 1)
         val maps = plugin.store.imageMapStore.getAll()
+        fun mapIdOf(file: String) = maps.entries.firstOrNull { (_, map) ->
+            !map.deleted && map.owner == player.uniqueId && map.file == file
+        }?.key ?: -1
+
+        val groups = mutableListOf<GalleryGroup>()
+        val byBase = mutableMapOf<String, GalleryGroup>()
+        for (file in images) {
+            val match = splitPartRegex.matchEntire(file)
+            if (match == null) {
+                groups += GalleryGroup(file, mutableListOf(GalleryEntry(file, mapIdOf(file))), false)
+            } else {
+                val base = match.groupValues[1]
+                val group = byBase.getOrPut(base) {
+                    GalleryGroup(base, mutableListOf(), true).also { groups += it }
+                }
+                group.parts += GalleryEntry(file, mapIdOf(file))
+            }
+        }
+        val totalPages = if (groups.isEmpty()) 1 else ((groups.size - 1) / pageSize) + 1
+        val safePage = page.coerceIn(0, totalPages - 1)
         val items = JsonArray()
-        images.drop(safePage * pageSize).take(pageSize).forEach { file ->
-            val mapId = maps.entries.firstOrNull { (_, map) ->
-                !map.deleted && map.owner == player.uniqueId && map.file == file
-            }?.key ?: -1
+        groups.drop(safePage * pageSize).take(pageSize).forEach { group ->
             items.add(JsonObject().apply {
-                addProperty("file", file)
-                addProperty("mapId", mapId)
+                addProperty("file", group.label)
+                addProperty("mapId", group.parts.firstOrNull()?.mapId ?: -1)
+                addProperty("group", group.isGroup)
+                if (group.isGroup) {
+                    val partsArray = JsonArray()
+                    group.parts.forEach { part ->
+                        partsArray.add(JsonObject().apply {
+                            addProperty("file", part.file)
+                            addProperty("mapId", part.mapId)
+                        })
+                    }
+                    add("parts", partsArray)
+                }
             })
         }
         return JsonObject().apply {
@@ -979,12 +1011,17 @@ class MenuGuiManager(private val plugin: Diawars) {
         when (action) {
             "upload" -> plugin.imageManager.requestUploadUi(player)
             "get" -> {
-                val file = doc.string("file") ?: return
                 val count = (doc.get("count")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1).coerceIn(1, 64)
-                val result = plugin.imageManager.giveImages(player, player.uniqueId, file, count)
-                when (result) {
-                    is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
-                    is ImageManager.Result.Error -> player.sendMessage(mm(result.message))
+                val files = doc.get("files")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive }?.asString }
+                    ?.filter { plugin.imageManager.isValidFileName(it) }
+                    ?: listOfNotNull(doc.string("file")?.takeIf { plugin.imageManager.isValidFileName(it) })
+                if (files.isEmpty()) return
+                files.forEach { file ->
+                    when (val result = plugin.imageManager.giveImages(player, player.uniqueId, file, count)) {
+                        is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
+                        is ImageManager.Result.Error -> player.sendMessage(mm(result.message))
+                    }
                 }
             }
         }
