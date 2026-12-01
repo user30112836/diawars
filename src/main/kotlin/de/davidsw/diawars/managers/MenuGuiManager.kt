@@ -499,8 +499,17 @@ class MenuGuiManager(private val plugin: Diawars) {
         val pageSize = IMAGE_GUI_PAGE_SIZE
         val totalPages = if (images.isEmpty()) 1 else ((images.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
+        val maps = plugin.store.imageMapStore.getAll()
         val items = JsonArray()
-        images.drop(safePage * pageSize).take(pageSize).forEach { items.add(it) }
+        images.drop(safePage * pageSize).take(pageSize).forEach { file ->
+            val mapId = maps.entries.firstOrNull { (_, map) ->
+                !map.deleted && map.owner == player.uniqueId && map.file == file
+            }?.key ?: -1
+            items.add(JsonObject().apply {
+                addProperty("file", file)
+                addProperty("mapId", mapId)
+            })
+        }
         return JsonObject().apply {
             addProperty("title", "Bilder")
             addProperty("page", safePage)
