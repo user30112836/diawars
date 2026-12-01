@@ -813,6 +813,34 @@ class ImageManager(private val plugin: Diawars) {
     }
 
     /**
+     * Gives [count] copies of one image (1..64). All copies share a single
+     * map view, so the image map store gains one entry rather than 64.
+     */
+    fun giveImages(player: Player, owner: UUID, file: String, count: Int): Result {
+        if (!isValidFileName(file)) return Result.Error("<red>Ungültiger Dateiname!</red>")
+        if (count !in 1..64) return Result.Error("<red>Die Anzahl muss zwischen 1 und 64 liegen!</red>")
+        loadImage(owner, file)
+            ?: return Result.Error("<red>Dieses Bild existiert nicht!</red>")
+        val mapView: MapView = Bukkit.createMap(player.world)
+        mapView.renderers.clear()
+        mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
+        val base = ItemStack(Material.FILLED_MAP)
+        val meta = base.itemMeta as MapMeta
+        meta.mapView = mapView
+        meta.lore(listOf(mm("<white>${escape(file)}</white>")))
+        base.itemMeta = meta
+        repeat(count) {
+            val stack = base.clone()
+            if (player.inventory.addItem(stack).isNotEmpty()) {
+                player.world.dropItemNaturally(player.location, stack)
+            }
+        }
+        val safeFile = escape(file)
+        return Result.Success("<green>✓ $count Karten <gold>$safeFile</gold> erhalten!</green>")
+    }
+
+    /**
      * Re-attaches our renderer to every known image map whose view exists.
      * Runs at startup and whenever a world loads (late-loading worlds);
      * per-map [org.bukkit.event.server.MapInitializeEvent] covers the rest.

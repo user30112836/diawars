@@ -30,8 +30,15 @@ import java.util.UUID
 class MenuGuiManager(private val plugin: Diawars) {
 
     companion object {
-        /** Images per page in the client-mod gallery (inventory menu keeps its own 21). */
-        private const val IMAGE_GUI_PAGE_SIZE = 6
+        /** Fallback until the client mod reports how many rows fit on screen. */
+        private const val DEFAULT_IMAGE_GUI_ROWS = 6
+    }
+
+    /** Rows the client mod can actually show, reported once per screen/init. */
+    private val imageRows = mutableMapOf<UUID, Int>()
+
+    fun setImageRows(player: Player, rows: Int) {
+        imageRows[player.uniqueId] = rows.coerceIn(1, 12)
     }
 
     fun canOpenGui(player: Player): Boolean =
@@ -494,9 +501,9 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         val images = plugin.imageManager.listImages(player.uniqueId)
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
-        // Only the requested page goes over the wire; the client mod fetches
-        // the next/previous page when the player navigates.
-        val pageSize = IMAGE_GUI_PAGE_SIZE
+        // Only the requested page goes over the wire. The client mod reports
+        // how many rows fit its current GUI size; the rest go on later pages.
+        val pageSize = imageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
         val totalPages = if (images.isEmpty()) 1 else ((images.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
         val maps = plugin.store.imageMapStore.getAll()
@@ -545,11 +552,21 @@ class MenuGuiManager(private val plugin: Diawars) {
         try {
             val bytes = thumb.readBytes()
             val hash = "${thumb.length()}-${thumb.lastModified()}"
-            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
-                addProperty("file", file)
-                addProperty("hash", hash)
-                addProperty("data", Base64.getEncoder().encodeToString(bytes))
-            })
+            // ByteBufCodecs.STRING_UTF8 caps a single payload string at 32767
+            // chars — a base64 thumbnail can be much larger. Chunk it like the
+            // full-resolution image pipeline does.
+            val base64 = Base64.getEncoder().encodeToString(bytes)
+            val chunkChars = 8_000
+            val chunks = base64.chunked(chunkChars)
+            for ((index, chunk) in chunks.withIndex()) {
+                send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                    addProperty("file", file)
+                    addProperty("hash", hash)
+                    addProperty("index", index)
+                    addProperty("total", chunks.size)
+                    addProperty("chunk", chunk)
+                })
+            }
         } catch (e: Exception) {
             plugin.logger.warning("Could not read preview for $file of ${player.name}: ${e.message}")
             send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
@@ -963,7 +980,8 @@ class MenuGuiManager(private val plugin: Diawars) {
             "upload" -> plugin.imageManager.requestUploadUi(player)
             "get" -> {
                 val file = doc.string("file") ?: return
-                val result = plugin.imageManager.giveImage(player, player.uniqueId, file)
+                val count = (doc.get("count")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1).coerceIn(1, 64)
+                val result = plugin.imageManager.giveImages(player, player.uniqueId, file, count)
                 when (result) {
                     is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
                     is ImageManager.Result.Error -> player.sendMessage(mm(result.message))

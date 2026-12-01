@@ -33,8 +33,11 @@ class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageList
         /** Serverbound: {"file": "..."} request for a gallery image thumbnail. */
         const val PREVIEW_REQ_CHANNEL = "diawars:menu_preview_req"
 
-        /** Clientbound: {"file", "hash", "data"} base64 thumbnail answer. */
+        /** Clientbound: {"file", "hash", "index", "total", "chunk"} thumbnail part. */
         const val PREVIEW_DATA_CHANNEL = "diawars:menu_preview_data"
+
+        /** Serverbound: {"rows": N} how many gallery rows fit on the client GUI. */
+        const val PAGE_SIZE_CHANNEL = "diawars:menu_page_size"
 
         private val GSON = Gson()
     }
@@ -57,6 +60,12 @@ class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageList
                 val doc = parse(message) ?: return
                 val file = doc.string("file") ?: return
                 plugin.menuGuiManager.handlePreviewRequest(player, file)
+            }
+
+            PAGE_SIZE_CHANNEL -> {
+                val doc = parse(message) ?: return
+                val rows = doc.get("rows")?.takeIf { it.isJsonPrimitive }?.asInt ?: return
+                plugin.menuGuiManager.setImageRows(player, rows)
             }
         }
     }

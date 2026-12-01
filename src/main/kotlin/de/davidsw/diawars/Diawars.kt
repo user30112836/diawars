@@ -377,6 +377,7 @@ class Diawars : JavaPlugin() {
         server.messenger.registerIncomingPluginChannel(this, MenuModListener.FETCH_CHANNEL, MenuModListener(this))
         server.messenger.registerIncomingPluginChannel(this, MenuModListener.ACTION_CHANNEL, MenuModListener(this))
         server.messenger.registerIncomingPluginChannel(this, MenuModListener.PREVIEW_REQ_CHANNEL, MenuModListener(this))
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.PAGE_SIZE_CHANNEL, MenuModListener(this))
 
         getCommand("teamzones")?.setExecutor(TeamZonesCommand(this))
         getCommand("pvp")?.setExecutor(PvPCommand(this))
