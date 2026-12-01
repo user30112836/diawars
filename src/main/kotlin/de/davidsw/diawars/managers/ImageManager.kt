@@ -837,7 +837,8 @@ class ImageManager(private val plugin: Diawars) {
             }
         }
         val safeFile = escape(file)
-        return Result.Success("<green>✓ $count Karten <gold>$safeFile</gold> erhalten!</green>")
+        val label = if (count == 1) "Bild" else "Bilder"
+        return Result.Success("<green>✓ $count $label <gold>$safeFile</gold> erhalten!</green>")
     }
 
     /**

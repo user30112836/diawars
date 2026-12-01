@@ -128,7 +128,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         } else {
             val count = plugin.imageManager.getImageCount(player.uniqueId)
             val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
-            btn("images", "Bilder", "filled_map", listOf("Deine hochgeladenen Bilder: $count/$limit", "Karte per Klick erhalten", "Upload über die Client-Mod"))
+            btn("images", "Bilder", "filled_map", listOf("Deine hochgeladenen Bilder: $count/$limit", "Bild per Klick erhalten", "Upload über die Client-Mod"))
         }
 
         val sessionText = when (session?.mode) {
@@ -165,7 +165,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         btn("vault", "Vault-Verwaltung", "vault", vaultLore)
 
         btn("toggles", "Trigger/Toggles", "lever", listOf("PvP, Self-kill, Nachtsicht", "und Inventar"))
-        btn("report", "Melden", "compass", listOf("Melde Bild-Karten oder Spieler", "mit Grund und Screenshot"))
+        btn("report", "Melden", "compass", listOf("Melde Bilder oder Spieler", "mit Grund und Screenshot"))
         btn("bug", "Bug melden", "writable_book", listOf("Melde einen Fehler im Plugin"))
 
         val playtimeTotal = plugin.playtimeManager.getLiveTotalMs(player.uniqueId)
