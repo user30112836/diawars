@@ -511,9 +511,13 @@ class MenuGuiManager(private val plugin: Diawars) {
         // how many rows fit its current GUI size; the rest go on later pages.
         val pageSize = imageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
         val maps = plugin.store.imageMapStore.getAll()
-        fun mapIdOf(file: String) = maps.entries.firstOrNull { (_, map) ->
-            !map.deleted && map.owner == player.uniqueId && map.file == file
-        }?.key ?: -1
+        fun mapIdOf(file: String): Int {
+            val existing = maps.entries.firstOrNull { (_, map) ->
+                !map.deleted && map.owner == player.uniqueId && map.file == file
+            }?.key
+            if (existing != null) return existing
+            return plugin.imageManager.ensureMapId(player, player.uniqueId, file) ?: -1
+        }
 
         val groups = mutableListOf<GalleryGroup>()
         val byBase = mutableMapOf<String, GalleryGroup>()

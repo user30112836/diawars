@@ -818,6 +818,21 @@ class ImageManager(private val plugin: Diawars) {
         return out
     }
 
+    /** Returns an existing map id for the image, or creates a hidden view (no item handed out). */
+    fun ensureMapId(player: Player, owner: UUID, file: String): Int? {
+        if (!isValidFileName(file)) return null
+        val existing = plugin.store.imageMapStore.getAll().entries.firstOrNull { (_, map) ->
+            !map.deleted && map.owner == owner && map.file == file
+        }?.key
+        if (existing != null) return existing
+        loadImage(owner, file) ?: return null
+        val mapView: MapView = Bukkit.createMap(player.world)
+        mapView.renderers.clear()
+        mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
+        return mapView.id
+    }
+
     /** Gives the player a map with the stored image, or an error message. */
     fun giveImage(player: Player, owner: UUID, file: String): Result {
         if (!isValidFileName(file)) {
@@ -1056,7 +1071,20 @@ class ImageManager(private val plugin: Diawars) {
      * transfer ("unchanged").
      */
     fun requestFullImage(player: Player, mapId: Int?, owner: UUID?, file: String?, knownHash: String?) {
-        if (mapId == null) return
+        if (mapId == null) {
+            // Menu full-res pulls may address the player's own gallery image
+            // before a map item exists; public channel still never exposes
+            // other players' images.
+            val ownOwner = owner ?: player.uniqueId
+            if (ownOwner != player.uniqueId || file == null || !isValidFileName(file)) return
+            val resolved = ensureMapId(player, ownOwner, file)
+            if (resolved == null) {
+                sendDownloadJson(player, errorJson(null, ownOwner.toString(), file, "unknown"), ImageListener.DATA_CHANNEL)
+                return
+            }
+            fullDownload(player, ownOwner, file, knownHash, resolved, ImageListener.DATA_CHANNEL)
+            return
+        }
         val ref = plugin.store.imageMapStore.get(mapId)
         if (ref == null) {
             sendDownloadJson(player, errorJson(mapId, null, null, "unknown"), ImageListener.DATA_CHANNEL)
