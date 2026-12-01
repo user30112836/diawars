@@ -72,6 +72,9 @@ class ImageManager(private val plugin: Diawars) {
 
         private val FILE_NAME_REGEX = Regex("^[A-Za-z0-9 ._()-]{1,32}$")
 
+        /** Names the player types may not contain brackets — those are reserved for split parts. */
+        private val SPLIT_PART_REGEX = Regex("^[A-Za-z0-9 ._-]{1,26} \\(\\d+\\)$")
+
         /** Expected part count for B decoded bytes at [MAX_CHUNK_CHARS] chars each. */
         fun expectedParts(bytes: Long): Long {
             val b64len = 4 * ((bytes + 2) / 3)
@@ -166,6 +169,10 @@ class ImageManager(private val plugin: Diawars) {
         if (file.contains("/") || file.contains("\\")) return false
         return FILE_NAME_REGEX.matches(file)
     }
+
+    /** User-chosen upload names; generated "base (k)" split parts stay valid. */
+    fun isValidUploadName(file: String): Boolean =
+        isValidFileName(file) && (!file.contains('(') && !file.contains(')') || SPLIT_PART_REGEX.matches(file))
 
     fun listImages(owner: UUID): List<String> {
         synchronized(imageListLock) {
@@ -459,9 +466,9 @@ class ImageManager(private val plugin: Diawars) {
             sendCheckOk(player, false, "<red>Ungültige Aufteilung (1 bis $MAX_SPLIT_SEGMENTS Teile)!</red>")
             return
         }
-        val invalid = names.firstOrNull { !isValidFileName(it) }
+        val invalid = names.firstOrNull { !isValidUploadName(it) }
         if (invalid != null) {
-            sendCheckOk(player, false, "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - ( ) und Leerzeichen (max. 32 Zeichen).</red>")
+            sendCheckOk(player, false, "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder.</red>")
             return
         }
         val count = getImageCount(player.uniqueId)
@@ -513,9 +520,9 @@ class ImageManager(private val plugin: Diawars) {
                 "<red>Du bist für die Bilder-Funktion gesperrt!</red>")
             return
         }
-        if (!isValidFileName(file)) {
+        if (!isValidUploadName(file)) {
             sendAccept(player, file, false, null,
-                "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - ( ) und Leerzeichen (max. 32 Zeichen). \"all\" ist reserviert.</red>")
+                "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder; \"all\" ist reserviert.</red>")
             return
         }
         if (bytes < 1 || bytes > MAX_UPLOAD_BYTES || total < 1 || total > MAX_NEGOTIATED_PARTS ||
