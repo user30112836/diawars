@@ -30,6 +30,12 @@ class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageList
         /** Serverbound: {"menu": "...", "action": "...", ...} GUI action. */
         const val ACTION_CHANNEL = "diawars:menu_action"
 
+        /** Serverbound: {"file": "..."} request for a gallery image thumbnail. */
+        const val PREVIEW_REQ_CHANNEL = "diawars:menu_preview_req"
+
+        /** Clientbound: {"file", "hash", "data"} base64 thumbnail answer. */
+        const val PREVIEW_DATA_CHANNEL = "diawars:menu_preview_data"
+
         private val GSON = Gson()
     }
 
@@ -45,6 +51,12 @@ class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageList
             ACTION_CHANNEL -> {
                 val doc = parse(message) ?: return
                 plugin.menuGuiManager.handleAction(player, doc)
+            }
+
+            PREVIEW_REQ_CHANNEL -> {
+                val doc = parse(message) ?: return
+                val file = doc.string("file") ?: return
+                plugin.menuGuiManager.handlePreviewRequest(player, file)
             }
         }
     }

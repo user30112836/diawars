@@ -18,6 +18,7 @@ import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.PlayerNameCache
 import org.bukkit.GameMode
 import org.bukkit.entity.Player
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -499,6 +500,44 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("count", images.size)
             addProperty("limit", limit)
             add("items", items)
+        }
+    }
+
+    /**
+     * Sends one 128x128 map thumbnail for the requesting player's own gallery
+     * image. Direct owner/file addressing stays admin-only everywhere else —
+     * here the owner is always the player who sent the request.
+     */
+    fun handlePreviewRequest(player: Player, file: String) {
+        if (!plugin.imageManager.isValidFileName(file) || !plugin.imageManager.hasImage(player.uniqueId, file)) {
+            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                addProperty("file", file)
+                addProperty("error", "unknown")
+            })
+            return
+        }
+        val thumb = plugin.imageManager.thumbFile(player.uniqueId, file)
+        if (!thumb.isFile) {
+            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                addProperty("file", file)
+                addProperty("error", "unknown")
+            })
+            return
+        }
+        try {
+            val bytes = thumb.readBytes()
+            val hash = "${thumb.length()}-${thumb.lastModified()}"
+            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                addProperty("file", file)
+                addProperty("hash", hash)
+                addProperty("data", Base64.getEncoder().encodeToString(bytes))
+            })
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not read preview for $file of ${player.name}: ${e.message}")
+            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                addProperty("file", file)
+                addProperty("error", "unknown")
+            })
         }
     }
 

@@ -370,11 +370,13 @@ class Diawars : JavaPlugin() {
         server.messenger.registerOutgoingPluginChannel(this, AdminModListener.OPEN_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, AdminModListener.DATA_CHANNEL)
 
-        // Player menu client GUI: open/fetch/data/action (inventory fallback stays).
+        // Player menu client GUI: open/fetch/data/action + image previews (inventory fallback stays).
         server.messenger.registerOutgoingPluginChannel(this, MenuModListener.OPEN_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, MenuModListener.DATA_CHANNEL)
+        server.messenger.registerOutgoingPluginChannel(this, MenuModListener.PREVIEW_DATA_CHANNEL)
         server.messenger.registerIncomingPluginChannel(this, MenuModListener.FETCH_CHANNEL, MenuModListener(this))
         server.messenger.registerIncomingPluginChannel(this, MenuModListener.ACTION_CHANNEL, MenuModListener(this))
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.PREVIEW_REQ_CHANNEL, MenuModListener(this))
 
         getCommand("teamzones")?.setExecutor(TeamZonesCommand(this))
         getCommand("pvp")?.setExecutor(PvPCommand(this))
