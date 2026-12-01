@@ -29,6 +29,11 @@ import java.util.UUID
  */
 class MenuGuiManager(private val plugin: Diawars) {
 
+    companion object {
+        /** Images per page in the client-mod gallery (inventory menu keeps its own 21). */
+        private const val IMAGE_GUI_PAGE_SIZE = 6
+    }
+
     fun canOpenGui(player: Player): Boolean =
         !BedrockUtil.isBedrock(player) &&
             MenuModListener.OPEN_CHANNEL in player.listeningPluginChannels
@@ -41,7 +46,8 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     fun handleFetch(player: Player, section: String, filter: String) {
         plugin.server.scheduler.runTask(plugin, Runnable {
-            if (!player.isOnline) return@Runnable
+            // Section data (including gallery image names) is client-mod only.
+            if (!player.isOnline || !canOpenGui(player)) return@Runnable
             val data = try {
                 buildSection(player, section, filter)
             } catch (e: Exception) {
@@ -488,7 +494,9 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         val images = plugin.imageManager.listImages(player.uniqueId)
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
-        val pageSize = 21
+        // Only the requested page goes over the wire; the client mod fetches
+        // the next/previous page when the player navigates.
+        val pageSize = IMAGE_GUI_PAGE_SIZE
         val totalPages = if (images.isEmpty()) 1 else ((images.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
         val items = JsonArray()
@@ -509,6 +517,7 @@ class MenuGuiManager(private val plugin: Diawars) {
      * here the owner is always the player who sent the request.
      */
     fun handlePreviewRequest(player: Player, file: String) {
+        if (!canOpenGui(player)) return
         if (!plugin.imageManager.isValidFileName(file) || !plugin.imageManager.hasImage(player.uniqueId, file)) {
             send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
                 addProperty("file", file)
