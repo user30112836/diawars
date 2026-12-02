@@ -48,7 +48,7 @@ class TogglesMenu(private val plugin: Diawars) {
             if (!plugin.pvpManager.isInFight(player.uniqueId)) {
                 val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
                 place(inv, layout, BUTTON_PVP, item(
-                    material = if (pvpEnabled) Material.NETHERITE_SWORD else Material.WOODEN_SWORD,
+                    material = if (pvpEnabled) Material.RED_WOOL else Material.GREEN_WOOL,
                     name = mm(if (pvpEnabled) "<red><bold>PvP deaktivieren</bold></red>" else "<green><bold>PvP aktivieren</bold></green>"),
                     lore = listOf(
                         mm("<gray>Status: </gray>${if (pvpEnabled) "<green>Aktiviert</green>" else "<red>Deaktiviert</red>"}"),

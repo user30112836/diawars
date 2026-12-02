@@ -249,7 +249,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             } else if (!inFight) {
                 val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
                 buttons.add(buttonJson("pvp", if (pvpEnabled) "PvP deaktivieren" else "PvP aktivieren",
-                    if (pvpEnabled) "red_wool" else "green_wool",
+                    if (pvpEnabled) "netherite_sword" else "wooden_sword",
                     listOf("Status: ${if (pvpEnabled) "Aktiviert" else "Deaktiviert"}", "($delayMinutes Min. Verzögerung)"), slot))
             } else {
                 buttons.add(buttonJson("pvp", "PvP", "barrier", listOf("Im Kampf nicht verfügbar"), slot, enabled = false))
