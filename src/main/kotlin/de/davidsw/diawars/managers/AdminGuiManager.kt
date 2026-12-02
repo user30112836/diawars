@@ -31,7 +31,7 @@ import java.util.UUID
 class AdminGuiManager(private val plugin: Diawars) {
 
     companion object {
-        private val SPLIT_PART = Regex("^(.*) \\(\\d+\\)$")
+        private val SPLIT_PART = Regex("^(.*) \\((\\d+)\\)$")
         private fun splitPartOf(file: String) = SPLIT_PART.matchEntire(file)
     }
 
