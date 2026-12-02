@@ -244,7 +244,7 @@ class MenuGuiManager(private val plugin: Diawars) {
                     if (minutes.toInt() != 0) append(" ${minutes}m")
                     if (seconds.toInt() != 0) append(" ${seconds}s")
                 }
-                buttons.add(buttonJson("pvp", if (destination) "PvP Aktivierung abbrechen" else "PvP Aktivierung", "barrier",
+                buttons.add(buttonJson("pvp", if (destination) "PvP Aktivierung abbrechen" else "PvP Deaktivierung abbrechen", "barrier",
                     listOf("Verbleibend:$duration"), slot))
             } else if (!inFight) {
                 val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
