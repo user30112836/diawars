@@ -60,7 +60,7 @@ class ReportCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter
             mm(
                 """
                 <gold>=== Report ===</gold>
-                <yellow>/report \<spieler|-> [grund]</yellow><gray> - Spieler und/oder eine Bild-Karte (in der Haupthand) melden</gray>
+                <yellow>/report <spieler|-> [grund]</yellow><gray> - Spieler und/oder eine Bild-Karte (in der Haupthand) melden</gray>
                 <gray>Ein Screenshot deines Bildschirms wird automatisch angehängt.</gray>
                 <gray>Komfortabler: der "Melden"-Button im Hauptmenü öffnet den Report-Dialog.</gray>
                 """.trimIndent(),

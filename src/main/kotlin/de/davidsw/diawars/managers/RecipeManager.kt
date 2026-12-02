@@ -49,8 +49,7 @@ class RecipeManager(private val plugin: Diawars) : Listener {
     private fun invisible(frame: Material): ItemStack {
         val stack = ItemStack(frame)
         NBT.modifyComponents(stack) { nbt ->
-            val entityData = nbt.getCompound("minecraft:entity_data")
-                ?: error("NBTAPI could not create the entity_data component")
+            val entityData = nbt.getOrCreateCompound("minecraft:entity_data")
             entityData.setString("id", frame.key.toString())
             entityData.setByte("Invisible", 1)
         }

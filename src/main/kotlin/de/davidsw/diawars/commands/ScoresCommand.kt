@@ -14,7 +14,7 @@ class ScoresCommand(private val plugin: Diawars): CommandExecutor, TabCompleter 
         if (sender !is Player) return false
 
         if (args.isEmpty()) {
-            sender.sendMessage(mm("<gray>Verwendung: /scores \\<info></gray>"))
+            sender.sendMessage(mm("<gray>Verwendung: /scores <info></gray>"))
             return true
         }
 
@@ -22,7 +22,7 @@ class ScoresCommand(private val plugin: Diawars): CommandExecutor, TabCompleter 
             "info" -> plugin.scoresManager.handleInfo(sender)
             "sidebar" -> handleSidebar(sender, args)
             else -> {
-                sender.sendMessage(mm("<red>Unbekannter Befehl! Verwendung: /scores \\<info></red>"))
+                sender.sendMessage(mm("<red>Unbekannter Befehl! Verwendung: /scores <info></red>"))
             }
         }
 
@@ -74,7 +74,7 @@ class ScoresCommand(private val plugin: Diawars): CommandExecutor, TabCompleter 
                 if (component == null) {
                     sender.sendMessage(
                         mm(
-                            "<red>Unbekannte Komponente! Verwendung: /scores sidebar \\<${
+                            "<red>Unbekannte Komponente! Verwendung: /scores sidebar <${
                                 ScoreboardComponent.entries.joinToString("|") { it.configKey }
                             }></red>"
                         )
