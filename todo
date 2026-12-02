@@ -1,0 +1,57 @@
+Bugs:
+4. The in fight message has a bad spacing
+
+Performance:
+=== Empty ===
+
+--------------------------------------------------
+
+Countdown:
+This countdown indicates to the player how long it is till the server starts. During this time the players should be locked into the lobby. When the
+countdown reaches zero the a start sequence should be run (something like reset time and wether) and the players should now be allowed to leave the
+lobby. The countdown can be startet by an admin and should also be persistant towards server restarts.
+
+Playertime counter:
+The plugin should count the playtime of the players and also categorize it by sessions and world (main, different event worlds, lobby, etc). With
+this data the server should create a statistical overview which the players can look up if they want. Also the admins should be able to look up 
+individual player playtime and there also should be a general overview over overall server statistics like, how many players are online over time.
+Also the admin should be able to output a list of the players sortet by things like their overall playtime, longest session or last recorded session.
+
+Editable menus:
+Make it so the players are able to edit the layout of their menus themselves. They should be able to change the position of different buttons on the
+menu and also hide irrelevant content. They should not be able to move items from one menu into another and also not the general controls (back,
+close, forward). These edits shall be made through a gui being enabled by a new button in the menu which is in the bottom right corner of the menu
+(inside the outer ring).
+
+Event inspect:
+Admins should be able to go into event world in spectator mode during the building phase. When the admin tipes "/admin event inspect <world>" the 
+admin should be teleported into the event world in spectator mode (like "/admin event review <world>" just with building world instead of submitted
+ones).
+
+Event settings:
+Additionally to the current settings the builder has in event worlds there should be some new ones. First the player should be able to set the pvp
+status of the paticipants. This should set the participants into the set pvp status overriding the server default and also interupting any pending
+change. Also the players should not be able to change their pvp status inside of event worlds. When players leave the event world they should get 
+the status back they had before joining the world. If they had a change pending this change won't be startet again automatically and the status will
+be set to whatever it was before the pending got initiated. The builder should also be able to set a spawn point inside the event world. This can be
+done by standing at the spawn location and then hitting a button in the menu or typing a command. Every player that joins the event should spawn at
+at this set location and it should also serve as respawn point (as long as there is no other point determined by things like beds). Also the builder
+should be able to change their own gamemode inside of event worlds through the menu and a command.
+
+Event organizer:
+When the event is active the builder should still be able to change every setting and these settings should also be applied to every player 
+instantly, of them having to rejoin the event for the changes to take effect.
+
+Event tools:
+The builders should be able to build with special operator blocks. Since they aren't admin on the server they normally don't have acces to these 
+items. Therefore in the menu there should be a new submenu where there is a list of these items and when the player clicks one of them he should 
+receive them. If his inventory is full he should receive an error message advising him to clear an inventory slot. The player should also be able to 
+receive the items via "/event item <item>". This functionallity should obviously only be accessible inside of event world during the building phase.
+The items players should be able to receive through this are: Barrier, Structure Void, Debug Stick, Light (every level), Painting (Earth, Fire,
+Water, Wind).
+
+Player World:
+When players are in event worlds the diamond amount in the tab bar should be replaced with the event name. This name should also be colored in
+regards to the current state of the event. BUILDING -> yellow, ACTIVE -> green, REVIEW -> gray. If the name is longer than 15 symbols, only the first
+12 should be shown followed by "...".
+
