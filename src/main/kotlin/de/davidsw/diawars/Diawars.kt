@@ -31,6 +31,7 @@ import de.davidsw.diawars.listeners.InventoryInspectListener
 import de.davidsw.diawars.listeners.LobbyListener
 import de.davidsw.diawars.listeners.MenuListener
 import de.davidsw.diawars.listeners.MessageListener
+import de.davidsw.diawars.listeners.MenuModListener
 import de.davidsw.diawars.listeners.NightVisionListener
 import de.davidsw.diawars.listeners.PlayerEventListener
 import de.davidsw.diawars.listeners.PlayerRespawnListener
@@ -55,6 +56,7 @@ import de.davidsw.diawars.managers.EventManager
 import de.davidsw.diawars.managers.ImageManager
 import de.davidsw.diawars.managers.InventoryInspectManager
 import de.davidsw.diawars.managers.LobbyManager
+import de.davidsw.diawars.managers.MenuGuiManager
 import de.davidsw.diawars.managers.MenuManager
 import de.davidsw.diawars.managers.MessageManager
 import de.davidsw.diawars.managers.ModWhitelistManager
@@ -90,8 +92,10 @@ import de.davidsw.diawars.stores.EventConfigStore
 import de.davidsw.diawars.stores.EventInventoryStore
 import de.davidsw.diawars.stores.EventStore
 import de.davidsw.diawars.stores.ImageBanStore
+import de.davidsw.diawars.stores.ImageDisplayNameStore
 import de.davidsw.diawars.stores.ImageLimitStore
 import de.davidsw.diawars.stores.ImageMapStore
+import de.davidsw.diawars.stores.ImageSplitPatternStore
 import de.davidsw.diawars.stores.MenuLayoutStore
 import de.davidsw.diawars.stores.MessageStore
 import de.davidsw.diawars.stores.ModRequestStore
@@ -146,6 +150,8 @@ class Store(
     val onboardingStore: OnboardingStore,
     val clientInfoStore: ClientInfoStore,
     val imageLimitStore: ImageLimitStore,
+    val imageDisplayNameStore: ImageDisplayNameStore,
+    val imageSplitPatternStore: ImageSplitPatternStore,
     val imageMapStore: ImageMapStore,
     val imageBanStore: ImageBanStore,
     val nightVisionStore: NightVisionStore,
@@ -163,7 +169,7 @@ class Store(
         lobbyStateStore, eventStateStore, eventStore, eventInventoryStore, eventConfigStore,
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
-        imageLimitStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
+        imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
         modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore,
     )
 
@@ -202,6 +208,7 @@ class Diawars : JavaPlugin() {
     lateinit var recipeManager: RecipeManager
     lateinit var adminGuiManager: AdminGuiManager
     lateinit var playtimeManager: PlaytimeManager
+    lateinit var menuGuiManager: MenuGuiManager
 
     lateinit var store: Store
     lateinit var menu: Menu
@@ -234,6 +241,8 @@ class Diawars : JavaPlugin() {
             onboardingStore = OnboardingStore(this),
             clientInfoStore = ClientInfoStore(this),
             imageLimitStore = ImageLimitStore(this),
+            imageDisplayNameStore = ImageDisplayNameStore(this),
+            imageSplitPatternStore = ImageSplitPatternStore(this),
             imageMapStore = ImageMapStore(this),
             imageBanStore = ImageBanStore(this),
             nightVisionStore = NightVisionStore(this),
@@ -275,6 +284,7 @@ class Diawars : JavaPlugin() {
         // Needs the managers and stores above (GUI data pulls).
         adminGuiManager = AdminGuiManager(this)
         playtimeManager = PlaytimeManager(this)
+        menuGuiManager = MenuGuiManager(this)
 
         menu = Menu(
             mainMenu = MainMenu(this),
@@ -328,6 +338,7 @@ class Diawars : JavaPlugin() {
         server.pluginManager.registerEvents(WhitelistListener(this), this)
         server.pluginManager.registerEvents(NightVisionListener(this), this)
         server.pluginManager.registerEvents(AdminModListener(this), this)
+        server.pluginManager.registerEvents(MenuModListener(this), this)
         server.pluginManager.registerEvents(recipeManager, this)
 
         server.messenger.registerIncomingPluginChannel(this, ClientInfoListener.CHANNEL, ClientInfoListener(this))
@@ -365,6 +376,15 @@ class Diawars : JavaPlugin() {
         server.messenger.registerOutgoingPluginChannel(this, AdminModListener.ACK_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, AdminModListener.OPEN_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, AdminModListener.DATA_CHANNEL)
+
+        // Player menu client GUI: open/fetch/data/action + image previews (inventory fallback stays).
+        server.messenger.registerOutgoingPluginChannel(this, MenuModListener.OPEN_CHANNEL)
+        server.messenger.registerOutgoingPluginChannel(this, MenuModListener.DATA_CHANNEL)
+        server.messenger.registerOutgoingPluginChannel(this, MenuModListener.PREVIEW_DATA_CHANNEL)
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.FETCH_CHANNEL, MenuModListener(this))
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.ACTION_CHANNEL, MenuModListener(this))
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.PREVIEW_REQ_CHANNEL, MenuModListener(this))
+        server.messenger.registerIncomingPluginChannel(this, MenuModListener.PAGE_SIZE_CHANNEL, MenuModListener(this))
 
         getCommand("teamzones")?.setExecutor(TeamZonesCommand(this))
         getCommand("pvp")?.setExecutor(PvPCommand(this))

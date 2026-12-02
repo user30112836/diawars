@@ -118,7 +118,10 @@ class ImageListener(
             val names = array.mapNotNull { element ->
                 element.takeIf { it.isJsonPrimitive }?.asString
             }
-            plugin.imageManager.handleNameCheck(player, names)
+            val rows = root.get("rows")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+            val cols = root.get("cols")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+            val base = root.get("base")?.takeIf { it.isJsonPrimitive }?.asString
+            plugin.imageManager.handleNameCheck(player, names, rows, cols, base)
         } catch (e: Exception) {
             plugin.logger.warning("Invalid image name check from ${player.name}: ${e.message}")
             plugin.imageManager.handleNameCheck(player, emptyList())

@@ -40,7 +40,7 @@ class TogglesMenu(private val plugin: Diawars) {
             val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
             place(inv, layout, BUTTON_PVP, item(
                 material = Material.BARRIER,
-                name = mm(if (destination) "<yellow><bold>PvP Aktivierung abbrechen</bold></yellow>" else "<yellow><bold>PvP Aktivierung</bold></yellow>"),
+                name = mm(if (destination) "<yellow><bold>PvP Aktivierung abbrechen</bold></yellow>" else "<yellow><bold>PvP Deaktivierung abbrechen</bold></yellow>"),
                 lore = formatPvPToggleCancelLore(player),
                 glow = false,
             ))
@@ -48,7 +48,7 @@ class TogglesMenu(private val plugin: Diawars) {
             if (!plugin.pvpManager.isInFight(player.uniqueId)) {
                 val delayMinutes = plugin.config.getInt("pvp-toggle.delay-seconds", 300) / 60
                 place(inv, layout, BUTTON_PVP, item(
-                    material = if (pvpEnabled) Material.RED_WOOL else Material.GREEN_WOOL,
+                    material = if (pvpEnabled) Material.NETHERITE_SWORD else Material.WOODEN_SWORD,
                     name = mm(if (pvpEnabled) "<red><bold>PvP deaktivieren</bold></red>" else "<green><bold>PvP aktivieren</bold></green>"),
                     lore = listOf(
                         mm("<gray>Status: </gray>${if (pvpEnabled) "<green>Aktiviert</green>" else "<red>Deaktiviert</red>"}"),

@@ -70,15 +70,6 @@ class MenuListener(private val plugin: Diawars): Listener {
             return
         }
 
-        // Fixed "Menü anpassen" button: opens the layout editor for the current menu.
-        if (slot == EditableMenus.EDITOR_SLOT) {
-            val menuId = plugin.menuManager.editableMenuId(event.view.title())
-            if (menuId != null) {
-                plugin.menuManager.openMenuEditor(player, menuId)
-                return
-            }
-        }
-
         handler(event, player, slot)
     }
 
@@ -104,5 +95,6 @@ class MenuListener(private val plugin: Diawars): Listener {
         plugin.menu.vaultListMenu.clearCache(playerId)
         plugin.menu.eventMenu.clearCache(playerId)
         plugin.menu.imageMenu.clearCache(playerId)
+        runCatching { plugin.menuGuiManager.clearPlayer(playerId) }
     }
 }

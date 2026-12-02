@@ -447,6 +447,29 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             "ALTER TABLE playtime_totals_new RENAME TO playtime_totals",
             "CREATE INDEX IF NOT EXISTS playtime_segments_mode ON playtime_segments(mode)",
         ),
+        // v11: display-name aliases for gallery images (renames leave files/caches alone).
+        listOf(
+            """
+            CREATE TABLE image_display_names (
+                owner        TEXT NOT NULL,
+                file         TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                PRIMARY KEY (owner, file)
+            )
+            """.trimIndent(),
+        ),
+        // v12: split upload grid layout, so the gallery can render the real pattern.
+        listOf(
+            """
+            CREATE TABLE image_split_patterns (
+                owner TEXT    NOT NULL,
+                base  TEXT    NOT NULL,
+                rows  INTEGER NOT NULL,
+                cols  INTEGER NOT NULL,
+                PRIMARY KEY (owner, base)
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {

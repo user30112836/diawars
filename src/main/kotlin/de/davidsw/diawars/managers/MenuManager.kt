@@ -133,20 +133,6 @@ class MenuManager(private val plugin: Diawars) {
         }
         val inv = Bukkit.createInventory(null, 54, title)
         fillBorder(inv, player)
-        // Fixed entry point in the bottom-right inner field: present in every
-        // editable menu, never part of the movable/hideable layout.
-        if (EDITABLE_TITLES.containsKey(title)) {
-            inv.setItem(EditableMenus.EDITOR_SLOT, MenuUtils.item(
-                material = Material.ITEM_FRAME,
-                name = mm("<yellow><bold>Menü anpassen</bold></yellow>"),
-                lore = listOf(
-                    mm("<gray>Verschiebe Buttons oder blende sie aus</gray>"),
-                    mm("<gray>Vorlagen ändern die Komplexität</gray>"),
-                    mm(""),
-                    mm("<yellow>Klicken zum Bearbeiten</yellow>"),
-                ),
-            ))
-        }
         player.openInventory(inv)
         return inv
     }

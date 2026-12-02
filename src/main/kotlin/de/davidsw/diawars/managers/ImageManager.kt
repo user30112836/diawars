@@ -72,6 +72,9 @@ class ImageManager(private val plugin: Diawars) {
 
         private val FILE_NAME_REGEX = Regex("^[A-Za-z0-9 ._()-]{1,32}$")
 
+        /** Names the player types may not contain brackets — those are reserved for split parts. */
+        private val SPLIT_PART_REGEX = Regex("^[A-Za-z0-9 ._-]{1,26} \\(\\d+\\)$")
+
         /** Expected part count for B decoded bytes at [MAX_CHUNK_CHARS] chars each. */
         fun expectedParts(bytes: Long): Long {
             val b64len = 4 * ((bytes + 2) / 3)
@@ -166,6 +169,10 @@ class ImageManager(private val plugin: Diawars) {
         if (file.contains("/") || file.contains("\\")) return false
         return FILE_NAME_REGEX.matches(file)
     }
+
+    /** User-chosen upload names; generated "base (k)" split parts stay valid. */
+    fun isValidUploadName(file: String): Boolean =
+        isValidFileName(file) && (!file.contains('(') && !file.contains(')') || SPLIT_PART_REGEX.matches(file))
 
     fun listImages(owner: UUID): List<String> {
         synchronized(imageListLock) {
@@ -270,9 +277,22 @@ class ImageManager(private val plugin: Diawars) {
         dropHash(owner, file)
         if (deleted) {
             synchronized(imageListLock) { imageListCache[owner]?.remove(file) }
+            plugin.store.imageDisplayNameStore.remove(owner, file)
+            cleanupSplitPattern(owner, file)
             replaceMapsWithPlaceholder(owner, file)
         }
         return deleted
+    }
+
+    private fun cleanupSplitPattern(owner: UUID, file: String) {
+        val base = splitPartBase(file) ?: return
+        val hasOther = listImages(owner).any { splitPartBase(it) == base }
+        if (!hasOther) plugin.store.imageSplitPatternStore.remove(owner, base)
+    }
+
+    private fun splitPartBase(file: String): String? {
+        val match = Regex("^(.*) \\(\\d+\\)$").matchEntire(file) ?: return null
+        return match.groupValues[1]
     }
 
     fun deleteAllImages(owner: UUID): Int {
@@ -292,6 +312,8 @@ class ImageManager(private val plugin: Diawars) {
             hashCache.keys.removeIf { it.startsWith("$owner/") }
         }
         synchronized(imageListLock) { imageListCache.remove(owner) }
+        plugin.store.imageDisplayNameStore.removeAll(owner)
+        plugin.store.imageSplitPatternStore.removeAll(owner)
         if (count > 0) {
             replaceMapsWithPlaceholder(owner, null)
         }
@@ -448,9 +470,11 @@ class ImageManager(private val plugin: Diawars) {
     /**
      * Handles a split upload name pre-check. Rejects the whole grid when any
      * name is invalid or already taken, or when the image limit has no
-     * headroom for all segments; answers with ok = true otherwise.
+     * headroom for all segments; answers with ok = true otherwise. When the
+     * client also sends the grid layout (rows/cols/base), the pattern is stored
+     * so the gallery can render it in the correct shape.
      */
-    fun handleNameCheck(player: Player, names: List<String>) {
+    fun handleNameCheck(player: Player, names: List<String>, rows: Int = 0, cols: Int = 0, base: String? = null) {
         if (isBanned(player.uniqueId)) {
             sendCheckOk(player, false, "<red>Du bist für die Bilder-Funktion gesperrt!</red>")
             return
@@ -459,9 +483,9 @@ class ImageManager(private val plugin: Diawars) {
             sendCheckOk(player, false, "<red>Ungültige Aufteilung (1 bis $MAX_SPLIT_SEGMENTS Teile)!</red>")
             return
         }
-        val invalid = names.firstOrNull { !isValidFileName(it) }
+        val invalid = names.firstOrNull { !isValidUploadName(it) }
         if (invalid != null) {
-            sendCheckOk(player, false, "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - ( ) und Leerzeichen (max. 32 Zeichen).</red>")
+            sendCheckOk(player, false, "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder.</red>")
             return
         }
         val count = getImageCount(player.uniqueId)
@@ -477,8 +501,18 @@ class ImageManager(private val plugin: Diawars) {
                 "<red>Du hast bereits ein Bild mit dem Namen <yellow>$taken</yellow>! Die Aufteilung wurde abgebrochen — wähle einen anderen Namen.</red>")
             return
         }
+        if (rows > 0 && cols > 0 && rows * cols == names.size) {
+            val patternBase = base?.trim()?.takeIf { isValidUploadNameBase(it) }
+            if (patternBase != null) {
+                plugin.store.imageSplitPatternStore.set(player.uniqueId, patternBase, rows, cols)
+            }
+        }
         sendCheckOk(player, true, null)
     }
+
+    /** Base name for a split group (no brackets), used for pattern metadata. */
+    private fun isValidUploadNameBase(name: String): Boolean =
+        name.isNotEmpty() && name.length <= 32 && !name.contains('(') && !name.contains(')') && isValidFileName(name)
 
     private fun sendCheckOk(player: Player, ok: Boolean, error: String?) {
         val root = JsonObject().apply {
@@ -513,9 +547,9 @@ class ImageManager(private val plugin: Diawars) {
                 "<red>Du bist für die Bilder-Funktion gesperrt!</red>")
             return
         }
-        if (!isValidFileName(file)) {
+        if (!isValidUploadName(file)) {
             sendAccept(player, file, false, null,
-                "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - ( ) und Leerzeichen (max. 32 Zeichen). \"all\" ist reserviert.</red>")
+                "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder; \"all\" ist reserviert.</red>")
             return
         }
         if (bytes < 1 || bytes > MAX_UPLOAD_BYTES || total < 1 || total > MAX_NEGOTIATED_PARTS ||
@@ -784,6 +818,21 @@ class ImageManager(private val plugin: Diawars) {
         return out
     }
 
+    /** Returns an existing map id for the image, or creates a hidden view (no item handed out). */
+    fun ensureMapId(player: Player, owner: UUID, file: String): Int? {
+        if (!isValidFileName(file)) return null
+        val existing = plugin.store.imageMapStore.getAll().entries.firstOrNull { (_, map) ->
+            !map.deleted && map.owner == owner && map.file == file
+        }?.key
+        if (existing != null) return existing
+        loadImage(owner, file) ?: return null
+        val mapView: MapView = Bukkit.createMap(player.world)
+        mapView.renderers.clear()
+        mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
+        return mapView.id
+    }
+
     /** Gives the player a map with the stored image, or an error message. */
     fun giveImage(player: Player, owner: UUID, file: String): Result {
         if (!isValidFileName(file)) {
@@ -810,6 +859,35 @@ class ImageManager(private val plugin: Diawars) {
             player.world.dropItemNaturally(player.location, stack)
             Result.Success("<green>✓ Karte <gold>$safeFile</gold> erhalten! (Inventar war voll, Karte liegt am Boden.)</green>")
         }
+    }
+
+    /**
+     * Gives [count] copies of one image (1..64). All copies share a single
+     * map view, so the image map store gains one entry rather than 64.
+     */
+    fun giveImages(player: Player, owner: UUID, file: String, count: Int): Result {
+        if (!isValidFileName(file)) return Result.Error("<red>Ungültiger Dateiname!</red>")
+        if (count !in 1..64) return Result.Error("<red>Die Anzahl muss zwischen 1 und 64 liegen!</red>")
+        loadImage(owner, file)
+            ?: return Result.Error("<red>Dieses Bild existiert nicht!</red>")
+        val mapView: MapView = Bukkit.createMap(player.world)
+        mapView.renderers.clear()
+        mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
+        val base = ItemStack(Material.FILLED_MAP)
+        val meta = base.itemMeta as MapMeta
+        meta.mapView = mapView
+        meta.lore(listOf(mm("<white>${escape(file)}</white>")))
+        base.itemMeta = meta
+        repeat(count) {
+            val stack = base.clone()
+            if (player.inventory.addItem(stack).isNotEmpty()) {
+                player.world.dropItemNaturally(player.location, stack)
+            }
+        }
+        val safeFile = escape(file)
+        val label = if (count == 1) "Bild" else "Bilder"
+        return Result.Success("<green>✓ $count $label <gold>$safeFile</gold> erhalten!</green>")
     }
 
     /**
@@ -993,7 +1071,20 @@ class ImageManager(private val plugin: Diawars) {
      * transfer ("unchanged").
      */
     fun requestFullImage(player: Player, mapId: Int?, owner: UUID?, file: String?, knownHash: String?) {
-        if (mapId == null) return
+        if (mapId == null) {
+            // Menu full-res pulls may address the player's own gallery image
+            // before a map item exists; public channel still never exposes
+            // other players' images.
+            val ownOwner = owner ?: player.uniqueId
+            if (ownOwner != player.uniqueId || file == null || !isValidFileName(file)) return
+            val resolved = ensureMapId(player, ownOwner, file)
+            if (resolved == null) {
+                sendDownloadJson(player, errorJson(null, ownOwner.toString(), file, "unknown"), ImageListener.DATA_CHANNEL)
+                return
+            }
+            fullDownload(player, ownOwner, file, knownHash, resolved, ImageListener.DATA_CHANNEL)
+            return
+        }
         val ref = plugin.store.imageMapStore.get(mapId)
         if (ref == null) {
             sendDownloadJson(player, errorJson(mapId, null, null, "unknown"), ImageListener.DATA_CHANNEL)
