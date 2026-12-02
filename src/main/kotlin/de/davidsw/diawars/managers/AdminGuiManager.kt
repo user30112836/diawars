@@ -31,7 +31,8 @@ import java.util.UUID
 class AdminGuiManager(private val plugin: Diawars) {
 
     companion object {
-        // No shared state yet; reserved for future GUI constants.
+        private val SPLIT_PART = Regex("^(.*) \\(\\d+\\)$")
+        private fun splitPartOf(file: String) = SPLIT_PART.matchEntire(file)
     }
 
     /** Players whose client announced the admin mod (validated admin state). */
@@ -392,14 +393,59 @@ class AdminGuiManager(private val plugin: Diawars) {
             return JsonObject().apply { addProperty("error", "Unbekannter Spieler!") }
         }
         val offline = plugin.server.getOfflinePlayer(uuid)
+        val images = plugin.imageManager.listImages(uuid)
+        // Split uploads are shown as one admin row per group (same grouping as
+        // the player gallery). The count stays the real file count, so a
+        // deleted part does not make the section count look like the row count.
+        val order = mutableListOf<Pair<String, Boolean>>()
+        val singles = mutableSetOf<String>()
+        val byBase = linkedMapOf<String, MutableList<String>>()
+        for (file in images) {
+            val match = splitPartOf(file)
+            if (match == null) {
+                if (singles.add(file)) order += file to false
+            } else {
+                val base = match.groupValues[1]
+                val group = byBase.getOrPut(base) { mutableListOf() }
+                if (group.isEmpty()) order += base to true
+                group += file
+            }
+        }
+        val items = JsonArray()
+        for ((label, isGroup) in order) {
+            if (!isGroup) {
+                items.add(JsonObject().apply {
+                    addProperty("file", label)
+                    addProperty("label", label)
+                    addProperty("group", false)
+                    addProperty("count", 1)
+                })
+                continue
+            }
+            val files = byBase.getValue(label).sortedBy { file ->
+                splitPartOf(file)?.groupValues?.get(2)?.toIntOrNull() ?: Int.MAX_VALUE
+            }
+            items.add(JsonObject().apply {
+                addProperty("label", label)
+                addProperty("group", true)
+                addProperty("count", files.size)
+                val partsArray = JsonArray()
+                files.forEach { file ->
+                    partsArray.add(JsonObject().apply {
+                        addProperty("file", file)
+                        splitPartOf(file)?.groupValues?.get(2)?.toIntOrNull()?.let { addProperty("no", it) }
+                    })
+                }
+                add("parts", partsArray)
+            })
+        }
         return JsonObject().apply {
             addProperty("uuid", uuid.toString())
             addProperty("name", offline.name ?: "?")
             addProperty("limit", plugin.store.imageLimitStore.getLimit(uuid))
             addProperty("banned", plugin.store.imageBanStore.isBanned(uuid))
-            val files = JsonArray()
-            plugin.imageManager.listImages(uuid).forEach { file -> files.add(file) }
-            add("items", files)
+            addProperty("count", images.size)
+            add("items", items)
         }
     }
 
