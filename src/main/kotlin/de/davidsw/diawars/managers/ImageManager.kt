@@ -2,6 +2,7 @@ package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
+import de.davidsw.diawars.listeners.MenuModListener
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import com.google.gson.JsonObject
@@ -1278,9 +1279,13 @@ class ImageManager(private val plugin: Diawars) {
     }
 
     /**
-     * Asks the player's client mod to open the image upload UI (via the
-     * [ImageListener.OPEN_CHANNEL] signal). Every player needs the mod anyway,
-     * so clients without it simply ignore the packet.
+     * Asks the player's client mod to open the image upload UI. Routing is
+     * done through the shared `diawars:menu_open` channel: `screen` selects
+     * the (still separate) image-upload dialog, `target` carries an optional
+     * in-screen destination (here: a pre-filled upload name). Falls back to
+     * the legacy empty `diawars:image_open` signal for older clients.
+     * Every player needs the mod anyway, so clients without it simply ignore
+     * the packet.
      */
     fun requestUploadUi(player: Player) {
         if (BedrockUtil.isBedrock(player)) {
@@ -1289,7 +1294,11 @@ class ImageManager(private val plugin: Diawars) {
         }
         player.closeInventory()
         try {
-            player.sendPluginMessage(plugin, ImageListener.OPEN_CHANNEL, ByteArray(0))
+            val payload = JsonObject().apply {
+                addProperty("screen", "image_upload")
+                addProperty("target", "")
+            }
+            player.sendPluginMessage(plugin, MenuModListener.OPEN_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(payload.toString()))
         } catch (e: Exception) {
             plugin.logger.warning("Could not request image upload UI for ${player.name}: ${e.message}")
             player.sendMessage(mm("<red>Der Upload konnte nicht geöffnet werden! Stelle sicher, dass du die Diawars-Client-Mod installiert hast.</red>"))
