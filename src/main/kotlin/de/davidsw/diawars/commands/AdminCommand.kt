@@ -15,6 +15,7 @@ import org.bukkit.command.CommandExecutor
 import org.bukkit.command.CommandSender
 import org.bukkit.command.TabCompleter
 import org.bukkit.entity.Player
+import java.util.UUID
 
 class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
@@ -45,6 +46,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "lobby" -> handleLobby(sender, args.drop(1))
             "msg" -> handleMsg(sender, args.drop(1))
             "image" -> handleImage(sender, args.drop(1))
+            "menu" -> handleMenu(sender, args.drop(1))
             "team" -> handleTeam(sender, args.drop(1))
             "vault" -> handleVaultConfig(sender, args.drop(1))
             "config" -> handleConfig(sender, args.drop(1))
@@ -79,6 +81,40 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             plugin.logger.severe("Failed to reload configs: ${e.message}")
             sender.sendMessage(mm("<red>Fehler beim Neuladen der Konfiguration! Siehe Konsole für Details.</red>"))
         }
+    }
+
+    // ------------------------------------------------------------------
+    // menu
+    // ------------------------------------------------------------------
+
+    private fun handleMenu(sender: CommandSender, args: List<String>) {
+        when (args.getOrNull(0)?.lowercase()) {
+            "reset" -> {
+                val target = args.getOrNull(1)
+                val uuid = when {
+                    target == null && sender is Player -> sender.uniqueId
+                    target != null -> resolvePlayerId(target)
+                    else -> null
+                }
+                if (uuid == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin menu reset [spieler|uuid]</red>"))
+                    return
+                }
+                plugin.store.menuLayoutStore.resetAll(uuid)
+                sender.sendMessage(mm("<green>Menü-Layout für <white>$uuid</white> zurückgesetzt (Standard).</green>"))
+            }
+            else -> sender.sendMessage(mm("<red>Verwendung: /admin menu reset [spieler|uuid]</red>"))
+        }
+    }
+
+    /** UUID string first, then known online/cached player name; null if unknown. */
+    private fun resolvePlayerId(target: String): UUID? {
+        try {
+            return UUID.fromString(target)
+        } catch (_: IllegalArgumentException) {
+            // not a UUID; fall through to name resolution
+        }
+        return resolveKnownPlayer(target)?.uniqueId
     }
 
     // ------------------------------------------------------------------
