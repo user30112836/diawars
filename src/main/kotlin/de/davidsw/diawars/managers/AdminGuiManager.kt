@@ -10,7 +10,7 @@ import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.PlayerNameCache
-import de.davidsw.diawars.util.WorldClock
+import de.davidsw.diawars.util.ServerClock
 import org.bukkit.entity.Player
 import java.util.UUID
 
@@ -583,28 +583,16 @@ class AdminGuiManager(private val plugin: Diawars) {
     }
 
     private fun buildRealtime(): JsonObject {
-        val infos = WorldClock.infos(plugin.server.worlds)
-        fun JsonObject.addClock(info: WorldClock.Info) {
-            addProperty("world", info.world)
-            addProperty("environment", info.environment)
-            addProperty("ticks", info.ticks)
-            addProperty("fullTime", info.fullTime)
-            addProperty("day", info.day)
-            addProperty("clock", info.clock)
-            addProperty("phase", info.phase)
-            addProperty("dayTime", info.dayTime)
-            addProperty("advanceTime", info.advanceTime)
-        }
+        val now = ServerClock.now()
         return JsonObject().apply {
-            infos.firstOrNull()?.let { addClock(it) }
-            val items = JsonArray()
-            infos.forEachIndexed { index, info ->
-                items.add(JsonObject().apply {
-                    addClock(info)
-                    addProperty("primary", index == 0)
-                })
-            }
-            add("items", items)
+            addProperty("epochMillis", now.epochMillis)
+            addProperty("epochSeconds", now.epochSeconds)
+            addProperty("dateTime", now.dateTime)
+            addProperty("dateTimeShort", now.dateTimeShort)
+            addProperty("date", now.date)
+            addProperty("time", now.time)
+            addProperty("weekday", now.weekday)
+            addProperty("zoneId", now.zoneId)
         }
     }
 
