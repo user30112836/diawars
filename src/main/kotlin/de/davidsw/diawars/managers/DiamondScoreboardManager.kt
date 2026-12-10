@@ -20,6 +20,14 @@ import java.util.UUID
 class DiamondScoreboardManager(private val plugin: Diawars) {
     private var taskId: Int = -1
 
+    private companion object {
+        // Per-player scoreboard teams for the nametag above the player head.
+        // Scoreboard team names are max 16 chars, so a shortened UUID is used.
+        const val NAMETAG_TEAM_PREFIX = "dw_"
+        const val NAMETAG_TEAM_NAME_LENGTH = 16
+        const val NAMETAG_UUID_LENGTH = NAMETAG_TEAM_NAME_LENGTH - NAMETAG_TEAM_PREFIX.length
+    }
+
     private data class BoardState(
         val playerDiamonds: Int,
         val teamDiamonds: Int,
@@ -48,29 +56,87 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
             updateListName(player)
             updateSidebar(player)
         }
+        updateNameTags()
+    }
+
+    /** Same coloring as the tab list/chat: AFK gray, PvP red, PvP-off green. */
+    fun playerColor(player: Player): NamedTextColor = when {
+        plugin.afkManager.isAfk(player.uniqueId) -> NamedTextColor.GRAY
+        plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId) -> NamedTextColor.DARK_RED
+        else -> NamedTextColor.DARK_GREEN
     }
 
     private fun updateListName(player: Player) {
-        val pvpEnabled = plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId)
-        val isAfk = plugin.afkManager.isAfk(player.uniqueId)
-
         val playerDiamonds = plugin.store.playerDiamondStore.getStoredCount(player.uniqueId)
-        val playerColor = when {
-            isAfk -> NamedTextColor.GRAY
-            pvpEnabled -> NamedTextColor.DARK_RED
-            else -> NamedTextColor.DARK_GREEN
-        }
+        val playerColor = playerColor(player)
 
-        val team = plugin.teamManager.getPlayerTeam(player.uniqueId) ?: return
-        val teamColor = when (team) {
-            Team.TEAM_A -> NamedTextColor.GREEN
-            Team.TEAM_B -> NamedTextColor.BLUE
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val name = if (team != null) {
+            val teamColor = teamColor(team)
+            val teamLabel = de.davidsw.diawars.util.MiniMessageHelper.escape(team.displayName)
+            val suffix = eventWorldTabSuffix(player.world.name) ?: "<aqua>$playerDiamonds</aqua>"
+            mm("<$teamColor>[$teamLabel]</$teamColor> <$playerColor>${player.name}</$playerColor> $suffix")
+        } else {
+            mm("<$playerColor>${player.name}</$playerColor>")
         }
-        val teamLabel = team.displayName
-
-        val suffix = eventWorldTabSuffix(player.world.name) ?: "<aqua>$playerDiamonds</aqua>"
-        player.playerListName(mm("<$teamColor>[$teamLabel]</$teamColor> <$playerColor>${player.name}</$playerColor> $suffix"))
+        player.playerListName(name)
     }
+
+    // ---- Nametag (name above the player head) ----
+
+    /**
+     * Shows the same info as the tab list/chat in the nametag: `[Team]` in team color
+     * plus the name colored by AFK/PvP status. Nametag rendering uses per-client
+     * scoreboard teams, so every scoreboard in use must carry the same per-player teams.
+     */
+    private fun updateNameTags() {
+        val players = getOnlinePlayers().toList()
+        val scoreboards = LinkedHashSet<Scoreboard>()
+        scoreboards.add(getScoreboardManager().mainScoreboard)
+        for (player in players) scoreboards.add(player.scoreboard)
+        for (scoreboard in scoreboards) applyNameTags(scoreboard, players)
+    }
+
+    /** Creates/updates one per-player `dw_*` team per online player on [scoreboard]. */
+    fun applyNameTags(scoreboard: Scoreboard, players: List<Player>) {
+        val onlineEntries = players.mapTo(HashSet()) { it.scoreboardEntryName }
+
+        // drop leftover nametag teams for players that are no longer online
+        for (team in scoreboard.teams.toList()) {
+            if (!team.name.startsWith(NAMETAG_TEAM_PREFIX)) continue
+            if (team.entries.none { it in onlineEntries }) team.unregister()
+        }
+
+        for (player in players) {
+            val state = nameTagState(player)
+            val teamName = nameTagTeamName(player)
+            val team = scoreboard.getTeam(teamName) ?: scoreboard.registerNewTeam(teamName)
+            val entry = player.scoreboardEntryName
+            if (team.prefix() != state.prefix) team.prefix(state.prefix)
+            if (team.suffix() != Component.empty()) team.suffix(Component.empty())
+            if (!team.hasColor() || team.color() != state.color) team.color(state.color)
+            if (!team.hasEntry(entry)) team.addEntry(entry)
+        }
+    }
+
+    private data class NameTagState(val prefix: Component, val color: NamedTextColor)
+
+    private fun nameTagState(player: Player): NameTagState {
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val prefix = if (team != null) {
+            val color = teamColor(team)
+            // Component.text keeps admin-set display names out of MiniMessage parsing
+            Component.text("[", color)
+                .append(Component.text(team.displayName, color))
+                .append(Component.text("] ", color))
+        } else {
+            Component.empty()
+        }
+        return NameTagState(prefix, playerColor(player))
+    }
+
+    private fun nameTagTeamName(player: Player): String =
+        NAMETAG_TEAM_PREFIX + player.uniqueId.toString().replace("-", "").take(NAMETAG_UUID_LENGTH)
 
     private fun eventWorldTabSuffix(worldName: String): String? {
         val event = plugin.store.eventStore.getByWorld(worldName) ?: return null
@@ -197,6 +263,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
             objective.getScore(text).score = lines.size - index
         }
 
+        applyNameTags(scoreboard, getOnlinePlayers().toList())
         player.scoreboard = scoreboard
     }
 
