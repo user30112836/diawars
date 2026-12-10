@@ -1,6 +1,8 @@
 package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.util.InventorySpace
+import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.tr7zw.nbtapi.NBT
 import org.bukkit.Bukkit
 import org.bukkit.Material
@@ -8,6 +10,7 @@ import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.inventory.CraftItemEvent
 import org.bukkit.event.player.PlayerItemHeldEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.RecipeChoice
@@ -62,6 +65,20 @@ class RecipeManager(private val plugin: Diawars) : Listener {
             entityData.setByte("Invisible", 1)
         }
         return stack
+    }
+
+    /** Only hand out custom-recipe results when the inventory has room; otherwise error. */
+    @EventHandler
+    fun onCraft(event: CraftItemEvent) {
+        val recipe = event.recipe
+        if (recipe !is ShapedRecipe) return
+        if (recipe.key != invisibleFrameKey && recipe.key != invisibleGlowFrameKey) return
+        val player = event.whoClicked as? Player ?: return
+        val result = event.inventory.result ?: event.currentItem ?: return
+        if (!InventorySpace.hasSpaceFor(player.inventory, listOf(result))) {
+            event.isCancelled = true
+            player.sendMessage(mm(InventorySpace.FULL_INVENTORY_MESSAGE))
+        }
     }
 
     /** Unlocks the matching recipe as soon as the player holds such a frame. */

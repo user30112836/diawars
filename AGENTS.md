@@ -36,6 +36,7 @@ Packages: `commands/` (executors) → `managers/` (logic) → `stores/` (SQLite 
 
 ## Gotchas
 
+- Giving items to a player is atomic: every point that hands out items must first check room with `util/InventorySpace.hasSpaceFor(inventory, items)` (mirrors Bukkit `addItem` stacking on storage slots) and only then add; when nothing fits, give nothing and send `InventorySpace.FULL_INVENTORY_MESSAGE`. Never fall back to dropping on the ground or partial filling. Inventory-restore paths that clear/save first are exempt. Custom `RecipeManager` recipes cancel `CraftItemEvent` when no room.
 - Char-class regexes: keep `-` at the END of the class (`[A-Za-z0-9 ._()-]`) — a `-` in the middle (e.g. `_-(`) parses as a character range and throws `PatternSyntaxException` at class init (crashed plugin + both mods once).
 
 - Persistence: extend `SqlStore`, register the instance in `Store.all` (else never flushed) and add its tables to a new entry in `SqliteDatabase.migrations` (never edit an existing entry — servers already ran it). Use `markDirty()` on hot paths, `saveImmediately()` sparingly, `flushNow()` only for custody transfers. Flush task interval comes from `storage.flush-interval-seconds`. Stores that write inline in their own methods (like `ReportShotStore`) do not need a `Store.all` entry. See "Persistence (SQLite)" below.

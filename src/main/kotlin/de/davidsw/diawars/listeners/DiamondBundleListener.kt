@@ -2,6 +2,7 @@ package de.davidsw.diawars.listeners
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.util.DiamondCounter
+import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MaterialSets
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
@@ -71,13 +72,20 @@ class DiamondBundleListener(private val plugin: Diawars): Listener {
         val meta = item.itemMeta as? BundleMeta ?: return null
         if (meta.items.none { it.type in MaterialSets.DIAMOND_ITEMS }) return null
 
+        val extracted = meta.items.filter { it.type in MaterialSets.DIAMOND_ITEMS }.map { it.clone() }
+        // Diamonds pulled out of the bundle are handed back atomically: only
+        // when they fit in the inventory, otherwise error and leave unchanged.
+        if (!InventorySpace.hasSpaceFor(player.inventory, extracted)) {
+            player.sendMessage(mm(InventorySpace.FULL_INVENTORY_MESSAGE))
+            return null
+        }
+
         var removedCount = 0
         val kept = mutableListOf<ItemStack>()
         for (bundleItem in meta.items) {
             if (bundleItem.type in MaterialSets.DIAMOND_ITEMS) {
                 removedCount += DiamondCounter.countInItem(bundleItem)
-                val leftover = player.inventory.addItem(bundleItem.clone())
-                leftover.values.forEach { player.location.world?.dropItemNaturally(player.location, it) }
+                player.inventory.addItem(bundleItem.clone())
             } else {
                 kept.add(bundleItem)
             }

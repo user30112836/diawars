@@ -5,6 +5,7 @@ import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.ReportEntry
 import de.davidsw.diawars.stores.ReportSource
 import de.davidsw.diawars.util.BedrockUtil
+import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import com.google.gson.JsonObject
@@ -621,12 +622,12 @@ class ReportManager(private val plugin: Diawars) {
         // Display name (not lore): a lore marker would look adoptable — see ImageManager.tryAdoptMap.
         meta.displayName(mm("<gold><bold>Report #$id</bold></gold> <dark_gray>Screenshot</dark_gray>"))
         stack.itemMeta = meta
-        val leftover = admin.inventory.addItem(stack)
-        if (leftover.isEmpty()) {
-            return Result.Success("<green>✓ Screenshot-Karte für Report <gold>#$id</gold> erhalten!</green>")
+        // Only hand out the map when it fits; otherwise error, nothing is given.
+        if (!InventorySpace.hasSpaceFor(admin.inventory, listOf(stack))) {
+            return Result.Error(InventorySpace.FULL_INVENTORY_MESSAGE)
         }
-        admin.world.dropItemNaturally(admin.location, stack)
-        return Result.Success("<green>✓ Screenshot-Karte erhalten! (Inventar war voll, Karte liegt am Boden.)</green>")
+        admin.inventory.addItem(stack)
+        return Result.Success("<green>✓ Screenshot-Karte für Report <gold>#$id</gold> erhalten!</green>")
     }
 
     /** Join notice for admins with open reports (mirrors BugManager). */

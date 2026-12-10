@@ -4,6 +4,7 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.MenuModListener
 import de.davidsw.diawars.util.BedrockUtil
+import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import com.google.gson.JsonObject
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -844,7 +845,6 @@ class ImageManager(private val plugin: Diawars) {
         val mapView: MapView = Bukkit.createMap(player.world)
         mapView.renderers.clear()
         mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
-        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
         val stack = ItemStack(Material.FILLED_MAP)
         val meta = stack.itemMeta as MapMeta
         meta.mapView = mapView
@@ -852,14 +852,14 @@ class ImageManager(private val plugin: Diawars) {
         // render the display name above the map, lore stays hidden.
         meta.lore(listOf(mm("<white>${escape(file)}</white>")))
         stack.itemMeta = meta
-        val safeFile = escape(file)
-        val leftover = player.inventory.addItem(stack)
-        return if (leftover.isEmpty()) {
-            Result.Success("<green>✓ Karte <gold>$safeFile</gold> erhalten!</green>")
-        } else {
-            player.world.dropItemNaturally(player.location, stack)
-            Result.Success("<green>✓ Karte <gold>$safeFile</gold> erhalten! (Inventar war voll, Karte liegt am Boden.)</green>")
+        // Only hand out the map when the whole thing fits; otherwise error.
+        if (!InventorySpace.hasSpaceFor(player.inventory, listOf(stack))) {
+            return Result.Error(InventorySpace.FULL_INVENTORY_MESSAGE)
         }
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
+        val safeFile = escape(file)
+        player.inventory.addItem(stack)
+        return Result.Success("<green>✓ Karte <gold>$safeFile</gold> erhalten!</green>")
     }
 
     /**
@@ -874,17 +874,18 @@ class ImageManager(private val plugin: Diawars) {
         val mapView: MapView = Bukkit.createMap(player.world)
         mapView.renderers.clear()
         mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
-        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
         val base = ItemStack(Material.FILLED_MAP)
         val meta = base.itemMeta as MapMeta
         meta.mapView = mapView
         meta.lore(listOf(mm("<white>${escape(file)}</white>")))
         base.itemMeta = meta
+        // Only hand out anything when ALL copies fit; otherwise error.
+        if (!InventorySpace.hasSpaceFor(player.inventory, List(count) { base.clone() })) {
+            return Result.Error(InventorySpace.FULL_INVENTORY_MESSAGE)
+        }
+        plugin.store.imageMapStore.putMap(mapView.id, owner, file)
         repeat(count) {
-            val stack = base.clone()
-            if (player.inventory.addItem(stack).isNotEmpty()) {
-                player.world.dropItemNaturally(player.location, stack)
-            }
+            player.inventory.addItem(base.clone())
         }
         val safeFile = escape(file)
         val label = if (count == 1) "Bild" else "Bilder"
