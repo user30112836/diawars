@@ -54,6 +54,7 @@ class ScoreboardMenu(private val plugin: Diawars) {
                 material = COMPONENT_MATERIAL[component] ?: Material.PAPER,
                 name = mm(if (enabled) "<green><bold>${component.label}</bold></green>" else "<gray><bold>${component.label}</bold></gray>"),
                 lore = listOf(
+                    mm("<dark_gray>${component.description}</dark_gray>"),
                     mm("<gray>Status: </gray>${if (enabled) "<green>Angezeigt</green>" else "<red>Ausgeblendet</red>"}"),
                     mm(""),
                     mm("<yellow>Klicken zum Umschalten</yellow>"),

@@ -7,12 +7,19 @@ import org.bukkit.configuration.file.YamlConfiguration
 import java.sql.Connection
 import java.util.UUID
 
-enum class ScoreboardComponent(val configKey: String, val label: String) {
-    TEAM_DIAMONDS("team-diamonds", "Team-Diamanten"),
-    OPPONENTS_DIAMONDS("opponents-diamonds", "Gegner-Diamanten"),
-    PLAYER_DIAMONDS("player-diamonds", "Deine Diamanten"),
-    ZONE_STATUS("zone-status", "Zonen-Status"),
-    OWN_VAULT("own-vault", "Dein Vault"),
+enum class ScoreboardComponent(
+    val configKey: String,
+    val label: String,
+    /** Player-facing explanation, sent to the client menus (tooltip/lore). */
+    val description: String,
+    /** Minecraft item id shown next to the label in the client menus. */
+    val icon: String,
+) {
+    TEAM_DIAMONDS("team-diamonds", "Team-Diamanten", "Dein Team und seine Diamanten", "diamond"),
+    OPPONENTS_DIAMONDS("opponents-diamonds", "Gegner-Diamanten", "Gegner-Team und seine Diamanten", "diamond_block"),
+    PLAYER_DIAMONDS("player-diamonds", "Deine Diamanten", "Deine Diamanten und das Limit", "nether_star"),
+    ZONE_STATUS("zone-status", "Zonen-Status", "Heimat-, Gegner- oder neutrale Zone", "compass"),
+    OWN_VAULT("own-vault", "Dein Vault", "Diamanten in deinem eigenen Vault", "ender_chest"),
 }
 
 data class ScoreboardPreference(
@@ -45,6 +52,21 @@ class ScoreboardPreferencesStore(plugin: Diawars) : SqlStore(plugin, "scoreboard
             val current = pref.enabledComponents
             val next = if (component in current) current - component else current + component
             pref.copy(enabledComponents = next)
+        }
+    }
+
+    /** Idempotent variant of [toggleComponent] for the client-mod menus. */
+    fun setComponentEnabled(playerId: UUID, component: ScoreboardComponent, enabled: Boolean) {
+        update(playerId) { pref ->
+            val next = if (enabled) pref.enabledComponents + component else pref.enabledComponents - component
+            pref.copy(enabledComponents = next)
+        }
+    }
+
+    /** Bulk toggle used by the client-mod menus ("Alle an"/"Alle aus"). */
+    fun setAllComponentsEnabled(playerId: UUID, enabled: Boolean) {
+        update(playerId) { pref ->
+            pref.copy(enabledComponents = if (enabled) ScoreboardComponent.entries.toSet() else emptySet())
         }
     }
 

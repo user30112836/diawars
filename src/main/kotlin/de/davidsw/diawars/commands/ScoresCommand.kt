@@ -49,6 +49,7 @@ class ScoresCommand(private val plugin: Diawars): CommandExecutor, TabCompleter 
                 ScoreboardComponent.entries.forEach { component ->
                     val enabled = component in pref.enabledComponents
                     lines += "<gray>- ${component.label} (<yellow>${component.configKey}</yellow>): </gray>${if (enabled) "<green>An</green>" else "<red>Aus</red>"}"
+                    lines += "<dark_gray>  ${component.description}</dark_gray>"
                 }
                 sender.sendMessage(mm(lines.joinToString("\n")))
             }

@@ -11,6 +11,7 @@ import de.davidsw.diawars.stores.EventPotionEffect
 import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.ScoreboardComponent
+import de.davidsw.diawars.stores.ScoreboardPreference
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
@@ -402,19 +403,137 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun buildScoreboard(player: Player): JsonObject {
         val pref = plugin.store.scoreboardPreferencesStore.getPreference(player.uniqueId)
+        // "Dein Vault" only renders with an own vault (see DiamondScoreboardManager).
+        val hasOwnVault = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId) != null
         val components = JsonArray()
         ScoreboardComponent.entries.forEach { comp ->
+            val available = comp != ScoreboardComponent.OWN_VAULT || hasOwnVault
             components.add(JsonObject().apply {
                 addProperty("id", comp.name)
                 addProperty("label", comp.label)
+                addProperty("description", comp.description)
+                addProperty("icon", comp.icon)
                 addProperty("enabled", comp in pref.enabledComponents)
+                addProperty("available", available)
+                if (!available) {
+                    addProperty("hint", "Erst mit eigenem Vault sichtbar")
+                }
             })
         }
         return JsonObject().apply {
             addProperty("title", "Sidebar-Einstellungen")
             addProperty("sidebarEnabled", pref.sidebarEnabled)
+            addProperty("isDefault", pref == ScoreboardPreference())
             add("components", components)
+            add("preview", buildScoreboardPreview(player, pref))
         }
+    }
+
+    /**
+     * Live preview of the sidebar for the client-mod settings screen. Mirrors
+     * the grouping of [DiamondScoreboardManager.renderSidebar] (Team header
+     * only when a team row is shown, vault line only with an own vault) with
+     * the player's current values. Each line is a list of `{text, color?,
+     * bold?}` segments; an empty array means "nothing would be shown".
+     */
+    private fun buildScoreboardPreview(player: Player, pref: ScoreboardPreference): JsonArray {
+        val lines = JsonArray()
+        fun line(vararg segments: Triple<String, String, Boolean>) {
+            lines.add(JsonArray().apply {
+                segments.forEach { (text, color, bold) ->
+                    add(JsonObject().apply {
+                        addProperty("text", text)
+                        addProperty("color", color)
+                        if (bold) addProperty("bold", true)
+                    })
+                }
+            })
+        }
+
+        if (!pref.sidebarEnabled) return lines
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        if (team == null) {
+            line(Triple("Diawars", "gold", true))
+            line(Triple("Kein Team", "gray", false))
+            return lines
+        }
+
+        val enabled = pref.enabledComponents
+        val limit = plugin.config.getInt("diamond-limit", 32)
+        val teamColor = when (team) {
+            Team.TEAM_A -> "green"
+            Team.TEAM_B -> "blue"
+        }
+        val opponents = team.opponent()
+        val opponentsColor = when (opponents) {
+            Team.TEAM_A -> "green"
+            Team.TEAM_B -> "blue"
+        }
+        val playerDiamonds = plugin.store.playerDiamondStore.getStoredCount(player.uniqueId)
+        val playerColor = when {
+            playerDiamonds > limit -> "red"
+            playerDiamonds == limit -> "yellow"
+            else -> "aqua"
+        }
+        val ownVaultDiamonds = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId)
+            ?.let { plugin.store.vaultDiamondStore.getVaultCount(it.vaultId) }
+
+        line(Triple("Diawars", "gold", true))
+        line(Triple(" ", "white", false))
+
+        val showTeam = ScoreboardComponent.TEAM_DIAMONDS in enabled
+        val showOpponents = ScoreboardComponent.OPPONENTS_DIAMONDS in enabled
+        if (showTeam || showOpponents) {
+            line(Triple("Team", "white", false))
+            if (showTeam) {
+                val count = plugin.store.playerDiamondStore.getTotalTeamCount(team) +
+                    plugin.store.vaultDiamondStore.getTeamTotal(team)
+                line(
+                    Triple("  ${team.displayName}", teamColor, false),
+                    Triple(" | ", "gray", false),
+                    Triple(count.toString(), "aqua", false),
+                )
+            }
+            if (showOpponents) {
+                val count = plugin.store.playerDiamondStore.getTotalTeamCount(opponents) +
+                    plugin.store.vaultDiamondStore.getTeamTotal(opponents)
+                line(
+                    Triple("  ${opponents.displayName}", opponentsColor, false),
+                    Triple(" | ", "gray", false),
+                    Triple(count.toString(), "aqua", false),
+                )
+            }
+            line(Triple("  ", "white", false))
+        }
+
+        if (ScoreboardComponent.PLAYER_DIAMONDS in enabled) {
+            line(Triple("Deine Diamanten", "white", false))
+            line(Triple("  $playerDiamonds / $limit", playerColor, false))
+            line(Triple("   ", "white", false))
+        }
+
+        if (ScoreboardComponent.OWN_VAULT in enabled && ownVaultDiamonds != null) {
+            line(Triple("Dein Vault", "white", false))
+            line(Triple("  $ownVaultDiamonds", "aqua", false))
+            line(Triple("    ", "white", false))
+        }
+
+        if (ScoreboardComponent.ZONE_STATUS in enabled) {
+            val (text, color) = when {
+                !plugin.zoneManager.isZoneWorld(player.world) -> "Neutrale Zone" to "gold"
+                plugin.zoneManager.isInOwnZone(player) -> "Heimatzone" to "dark_green"
+                else -> "Gegnerzone" to "dark_red"
+            }
+            line(Triple(" $text", color, false))
+        }
+
+        // Trim trailing spacer lines so the panel hugs the visible content.
+        while (lines.size() > 0) {
+            val last = lines[lines.size() - 1].asJsonArray
+            val text = last.joinToString("") { it.asJsonObject.get("text")?.asString ?: "" }
+            if (text.isBlank()) lines.remove(lines.size() - 1) else break
+        }
+        return lines
     }
 
     private fun buildEvents(player: Player): JsonObject {
@@ -892,10 +1011,17 @@ class MenuGuiManager(private val plugin: Diawars) {
         val store = plugin.store.scoreboardPreferencesStore
         when (action) {
             "toggle_sidebar" -> store.setSidebarEnabled(player.uniqueId, !store.isSidebarEnabled(player.uniqueId))
+            "set_sidebar" -> store.setSidebarEnabled(player.uniqueId, doc.bool("enabled", store.isSidebarEnabled(player.uniqueId)))
             "toggle_component" -> {
                 val comp = runCatching { ScoreboardComponent.valueOf(doc.string("component") ?: "") }.getOrNull() ?: return
                 store.toggleComponent(player.uniqueId, comp)
             }
+            "set_component" -> {
+                val comp = runCatching { ScoreboardComponent.valueOf(doc.string("component") ?: "") }.getOrNull() ?: return
+                val enabled = comp in store.getPreference(player.uniqueId).enabledComponents
+                store.setComponentEnabled(player.uniqueId, comp, doc.bool("enabled", enabled))
+            }
+            "set_all" -> store.setAllComponentsEnabled(player.uniqueId, doc.bool("enabled", false))
             "reset" -> store.resetToDefault(player.uniqueId)
         }
         refresh(player, "scoreboard")
