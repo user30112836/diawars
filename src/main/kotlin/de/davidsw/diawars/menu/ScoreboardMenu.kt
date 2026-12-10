@@ -14,24 +14,24 @@ class ScoreboardMenu(private val plugin: Diawars) {
         private const val SLOT_TEAM_DIAMONDS    = 29
         private const val SLOT_OPPONENTS_DIAMONDS = 30
         private const val SLOT_PLAYER_DIAMONDS  = 31
-        private const val SLOT_ZONE_STATUS      = 32
-        private const val SLOT_OWN_VAULT        = 33
+        private const val SLOT_OWN_VAULT        = 32
+        private const val SLOT_ZONE_STATUS      = 33
         private const val SLOT_RESET            = 40
 
         private val COMPONENT_SLOTS = mapOf(
             SLOT_TEAM_DIAMONDS to ScoreboardComponent.TEAM_DIAMONDS,
             SLOT_OPPONENTS_DIAMONDS to ScoreboardComponent.OPPONENTS_DIAMONDS,
             SLOT_PLAYER_DIAMONDS to ScoreboardComponent.PLAYER_DIAMONDS,
-            SLOT_ZONE_STATUS to ScoreboardComponent.ZONE_STATUS,
             SLOT_OWN_VAULT to ScoreboardComponent.OWN_VAULT,
+            SLOT_ZONE_STATUS to ScoreboardComponent.ZONE_STATUS,
         )
 
         private val COMPONENT_MATERIAL = mapOf(
             ScoreboardComponent.TEAM_DIAMONDS to Material.DIAMOND,
             ScoreboardComponent.OPPONENTS_DIAMONDS to Material.DIAMOND_BLOCK,
             ScoreboardComponent.PLAYER_DIAMONDS to Material.NETHER_STAR,
-            ScoreboardComponent.ZONE_STATUS to Material.COMPASS,
             ScoreboardComponent.OWN_VAULT to Material.ENDER_CHEST,
+            ScoreboardComponent.ZONE_STATUS to Material.COMPASS,
         )
     }
 

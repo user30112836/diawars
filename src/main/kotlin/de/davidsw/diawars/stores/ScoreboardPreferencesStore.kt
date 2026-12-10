@@ -18,8 +18,8 @@ enum class ScoreboardComponent(
     TEAM_DIAMONDS("team-diamonds", "Team-Diamanten", "Dein Team und seine Diamanten", "diamond"),
     OPPONENTS_DIAMONDS("opponents-diamonds", "Gegner-Diamanten", "Gegner-Team und seine Diamanten", "diamond_block"),
     PLAYER_DIAMONDS("player-diamonds", "Deine Diamanten", "Deine Diamanten und das Limit", "nether_star"),
-    ZONE_STATUS("zone-status", "Zonen-Status", "Heimat-, Gegner- oder neutrale Zone", "compass"),
     OWN_VAULT("own-vault", "Dein Vault", "Diamanten in deinem eigenen Vault", "ender_chest"),
+    ZONE_STATUS("zone-status", "Zonen-Status", "Heimat-, Gegner- oder neutrale Zone", "compass"),
 }
 
 data class ScoreboardPreference(
