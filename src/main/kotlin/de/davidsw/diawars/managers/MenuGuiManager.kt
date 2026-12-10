@@ -386,7 +386,8 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun buildBorder(player: Player): JsonObject {
-        val pref = plugin.store.borderPreferencesStore.getPreference(player.uniqueId)
+        val prefs = plugin.store.borderPreferencesStore
+        val pref = prefs.getPreference(player.uniqueId)
         return JsonObject().apply {
             addProperty("title", "Border-Einstellungen")
             addProperty("enabled", pref.enabled)
@@ -396,8 +397,19 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("densityHorizontal", pref.density.horizontal)
             addProperty("densityVertical", pref.density.vertical)
             addProperty("amount", pref.amount)
+            addProperty("isDefault", prefs.isDefault(player.uniqueId))
             add("particleTypes", JsonArray().apply { listOf("REDSTONE","FLAME","GLOW","END_ROD","SOUL","ENCHANT","PORTAL","HEART").forEach { add(it) } })
             add("colors", JsonArray().apply { listOf("YELLOW","RED","BLUE","GREEN","ORANGE","PURPLE","WHITE","AQUA").forEach { add(it) } })
+            // Range metadata so clients can disable steppers/sliders at the
+            // bounds instead of hardcoding them. Older clients ignore it.
+            add("limits", JsonObject().apply {
+                addProperty("renderDistanceMin", de.davidsw.diawars.stores.BorderPreferencesStore.RENDER_DISTANCE_MIN)
+                addProperty("renderDistanceMax", de.davidsw.diawars.stores.BorderPreferencesStore.RENDER_DISTANCE_MAX)
+                addProperty("densityMin", de.davidsw.diawars.stores.BorderDensity.MIN)
+                addProperty("densityMax", de.davidsw.diawars.stores.BorderDensity.MAX)
+                addProperty("amountMin", de.davidsw.diawars.stores.BorderPreferencesStore.AMOUNT_MIN)
+                addProperty("amountMax", de.davidsw.diawars.stores.BorderPreferencesStore.AMOUNT_MAX)
+            })
         }
     }
 
@@ -980,28 +992,37 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun handleBorderAction(player: Player, action: String, doc: JsonObject) {
         val prefs = plugin.store.borderPreferencesStore
+        val particleTypes = listOf("REDSTONE","FLAME","GLOW","END_ROD","SOUL","ENCHANT","PORTAL","HEART")
+        val colorNames = listOf("YELLOW","RED","BLUE","GREEN","ORANGE","PURPLE","WHITE","AQUA")
         when (action) {
             "toggle" -> prefs.setEnabled(player.uniqueId, !prefs.getPreference(player.uniqueId).enabled)
+            "set_enabled" -> prefs.setEnabled(player.uniqueId, doc.bool("enabled", prefs.getPreference(player.uniqueId).enabled))
             "particle" -> {
-                val types = listOf("REDSTONE","FLAME","GLOW","END_ROD","SOUL","ENCHANT","PORTAL","HEART")
                 val current = prefs.getPreference(player.uniqueId).particleType
-                val next = types[(types.indexOf(current).let { if (it >= 0) it else 0 } + 1) % types.size]
+                val next = particleTypes[(particleTypes.indexOf(current).let { if (it >= 0) it else 0 } + 1) % particleTypes.size]
                 prefs.setParticleType(player.uniqueId, next)
             }
+            "particle_set" -> doc.string("value")?.takeIf { it in particleTypes }?.let { prefs.setParticleType(player.uniqueId, it) }
             "color" -> {
-                val names = listOf("YELLOW","RED","BLUE","GREEN","ORANGE","PURPLE","WHITE","AQUA")
                 val current = colorToName(prefs.getPreference(player.uniqueId).color)
-                val next = names[(names.indexOf(current).let { if (it >= 0) it else 0 } + 1) % names.size]
+                val next = colorNames[(colorNames.indexOf(current).let { if (it >= 0) it else 0 } + 1) % colorNames.size]
                 prefs.setColor(player.uniqueId, de.davidsw.diawars.util.ColorParser.parseOrDefault(next))
+            }
+            "color_set" -> doc.string("value")?.takeIf { it in colorNames }?.let {
+                prefs.setColor(player.uniqueId, de.davidsw.diawars.util.ColorParser.parseOrDefault(it))
             }
             "distance" -> {
                 val delta = doc.int("delta")
                 val current = prefs.getPreference(player.uniqueId).renderDistance
-                prefs.setRenderDistance(player.uniqueId, (current + delta).coerceIn(8, 64))
+                prefs.setRenderDistance(player.uniqueId, current + delta)
             }
+            "set_distance" -> prefs.setRenderDistance(player.uniqueId, doc.int("value", prefs.getPreference(player.uniqueId).renderDistance))
             "density_h" -> prefs.setHorizontalDensity(player.uniqueId, prefs.getPreference(player.uniqueId).density.horizontal + doc.int("delta"))
+            "set_density_h" -> prefs.setHorizontalDensity(player.uniqueId, doc.int("value", prefs.getPreference(player.uniqueId).density.horizontal))
             "density_v" -> prefs.setVerticalDensity(player.uniqueId, prefs.getPreference(player.uniqueId).density.vertical + doc.int("delta"))
-            "amount" -> prefs.setAmount(player.uniqueId, (prefs.getPreference(player.uniqueId).amount + doc.int("delta")).coerceIn(1, 10))
+            "set_density_v" -> prefs.setVerticalDensity(player.uniqueId, doc.int("value", prefs.getPreference(player.uniqueId).density.vertical))
+            "amount" -> prefs.setAmount(player.uniqueId, prefs.getPreference(player.uniqueId).amount + doc.int("delta"))
+            "set_amount" -> prefs.setAmount(player.uniqueId, doc.int("value", prefs.getPreference(player.uniqueId).amount))
             "reset" -> prefs.resetToDefault(player.uniqueId)
         }
         refresh(player, "border")

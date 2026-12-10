@@ -38,7 +38,7 @@ class BorderPreferencesStore(plugin: Diawars) : SqlStore(plugin, "border_prefere
     companion object {
         const val RENDER_DISTANCE_MIN = 8
         const val RENDER_DISTANCE_MAX = 64
-        const val AMOUNT_MIN = 0
+        const val AMOUNT_MIN = 1
         const val AMOUNT_MAX = 10
     }
 
@@ -99,6 +99,18 @@ class BorderPreferencesStore(plugin: Diawars) : SqlStore(plugin, "border_prefere
     }
 
     fun parseParticleType(type: String): Particle? = ParticleParser.parse(type)
+
+    /** True when the stored preference equals the config defaults (or none is stored). */
+    fun isDefault(playerId: UUID): Boolean {
+        val stored = preferences[playerId] ?: return true
+        val defaults = getDefaultPreference()
+        return stored.enabled == defaults.enabled &&
+            stored.particleType.equals(defaults.particleType, ignoreCase = true) &&
+            stored.color == defaults.color &&
+            stored.renderDistance == defaults.renderDistance &&
+            stored.density == defaults.density &&
+            stored.amount == defaults.amount
+    }
 
     private fun update(playerId: UUID, transform: (BorderPreference) -> BorderPreference) {
         preferences[playerId] = transform(getPreference(playerId))

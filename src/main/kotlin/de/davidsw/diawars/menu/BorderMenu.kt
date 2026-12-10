@@ -72,6 +72,7 @@ class BorderMenu(private val plugin: Diawars) {
                 mm("<dark_gray>  $nextColor </dark_gray><gray>►</gray>"),
                 mm(""),
                 mm("<light_purple>Klicken zum Wechseln</light_purple>"),
+                mm(if (pref.particleType == "REDSTONE") "<dark_gray>Nur Anzeige, wirkt bei Rotstein" else "<red>Nur wirksam mit Partikel-Typ REDSTONE</red>"),
             ),
         ))
 
@@ -96,17 +97,19 @@ class BorderMenu(private val plugin: Diawars) {
         // Horizontal density controls
         inv.setItem(SLOT_DENSITY_H_DEC, item(
             material = Material.RED_STAINED_GLASS_PANE,
-            name     = mm("<red><bold>◄ Dichte horizontal -1</bold></red>"),
+            name     = mm("<red><bold>◄ Abstand horizontal -1</bold></red>"),
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.density.horizontal}</gray>"),
+                mm("<dark_gray>Schrittweite: 1 = dichte Wand</dark_gray>"),
                 mm("<dark_gray>Minimum: ${BorderDensity.MIN}</dark_gray>"),
             ),
         ))
         inv.setItem(SLOT_DENSITY_H_INC, item(
             material = Material.GREEN_STAINED_GLASS_PANE,
-            name     = mm("<green><bold>Dichte horizontal +1 ►</bold></green>"),
+            name     = mm("<green><bold>Abstand horizontal +1 ►</bold></green>"),
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.density.horizontal}</gray>"),
+                mm("<dark_gray>Schrittweite: 1 = dichte Wand</dark_gray>"),
                 mm("<dark_gray>Maximum: ${BorderDensity.MAX}</dark_gray>"),
             ),
         ))
@@ -114,17 +117,19 @@ class BorderMenu(private val plugin: Diawars) {
         // Vertical density controls
         inv.setItem(SLOT_DENSITY_V_DEC, item(
             material = Material.RED_STAINED_GLASS_PANE,
-            name     = mm("<red><bold>◄ Dichte vertikal -1</bold></red>"),
+            name     = mm("<red><bold>◄ Abstand vertikal -1</bold></red>"),
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.density.vertical}</gray>"),
+                mm("<dark_gray>Schrittweite: 1 = dichte Wand</dark_gray>"),
                 mm("<dark_gray>Minimum: ${BorderDensity.MIN}</dark_gray>"),
             ),
         ))
         inv.setItem(SLOT_DENSITY_V_INC, item(
             material = Material.GREEN_STAINED_GLASS_PANE,
-            name     = mm("<green><bold>Dichte vertikal +1 ►</bold></green>"),
+            name     = mm("<green><bold>Abstand vertikal +1 ►</bold></green>"),
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.density.vertical}</gray>"),
+                mm("<dark_gray>Schrittweite: 1 = dichte Wand</dark_gray>"),
                 mm("<dark_gray>Maximum: ${BorderDensity.MAX}</dark_gray>"),
             ),
         ))
@@ -136,6 +141,7 @@ class BorderMenu(private val plugin: Diawars) {
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.amount}</gray>"),
                 mm("<dark_gray>Minimum: 1</dark_gray>"),
+                mm(if (pref.particleType == "REDSTONE") "<dark_gray>Nur Anzeige, wirkt bei Rotstein" else "<red>Nur wirksam mit Partikel-Typ REDSTONE</red>"),
             ),
         ))
         inv.setItem(SLOT_AMOUNT_INC, item(
@@ -144,6 +150,7 @@ class BorderMenu(private val plugin: Diawars) {
             lore     = listOf(
                 mm("<gray>Aktuell: ${pref.amount}</gray>"),
                 mm("<dark_gray>Maximum: 10</dark_gray>"),
+                mm(if (pref.particleType == "REDSTONE") "<dark_gray>Nur Anzeige, wirkt bei Rotstein" else "<red>Nur wirksam mit Partikel-Typ REDSTONE</red>"),
             ),
         ))
 
