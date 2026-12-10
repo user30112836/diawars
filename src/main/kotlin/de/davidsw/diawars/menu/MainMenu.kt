@@ -23,6 +23,7 @@ class MainMenu(private val plugin: Diawars) {
         const val BUTTON_BUG_REPORT = "bug"
         const val BUTTON_PLAYTIME = "playtime"
         const val BUTTON_MODS = "mods"
+        const val BUTTON_CLIENT_MENU = "client_menu"
     }
 
     private fun layout(player: Player): MenuLayout =
@@ -234,6 +235,19 @@ class MainMenu(private val plugin: Diawars) {
                 glow = false,
             ))
         }
+        // Switch back to the client-mod menu (modded Java players only).
+        if (plugin.menuGuiManager.canOpenGui(player)) {
+            place(inv, layout, BUTTON_CLIENT_MENU, item(
+                material = Material.CRAFTING_TABLE,
+                name = mm("<aqua><bold>Client-Menü</bold></aqua>"),
+                lore = listOf(
+                    mm("<gray>Öffnet das Menü der Client-Mod</gray>"),
+                    mm(""),
+                    mm("<yellow>Klicken zum Wechseln</yellow>"),
+                ),
+                glow = false,
+            ))
+        }
     }
 
     /** "1 Mod" / "27 Mods" for the whitelist button lore. */
@@ -241,6 +255,10 @@ class MainMenu(private val plugin: Diawars) {
 
     fun handleMainClick(player: Player, slot: Int) {
         when (layout(player).visibleButtonAt(slot)) {
+            BUTTON_CLIENT_MENU -> {
+                player.closeInventory()
+                plugin.menuGuiManager.openGui(player, "client")
+            }
             BUTTON_IMAGES -> {
                 // Disabled button (Bedrock or banned): the lore explains why,
                 // just close instead of opening the image menu.

@@ -817,6 +817,11 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun handleMainAction(player: Player, action: String, doc: JsonObject) {
+        // Client-mod setting "inventory menu instead of client-mod menu".
+        if (action == "inventory") {
+            plugin.menuManager.openMainMenu(player)
+            return
+        }
         if (action != "click") return
         when (doc.string("button")) {
             "images" -> {
