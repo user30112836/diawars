@@ -765,6 +765,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         fun eventObj(e: de.davidsw.diawars.stores.GameEvent, extra: JsonObject.() -> Unit = {}) = JsonObject().apply {
             addProperty("id", e.id)
             addProperty("name", e.name)
+            addProperty("creator", PlayerNameCache.nameOf(e.creator))
             extra()
         }
 
@@ -772,6 +773,19 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("title", "Events")
             addProperty("sessionMode", session?.mode?.name ?: "")
             addProperty("sessionEventId", session?.eventId ?: "")
+            addProperty(
+                "sessionEventName",
+                session?.let { plugin.store.eventStore.getEvent(it.eventId)?.name ?: "" } ?: "",
+            )
+            add(
+                "counts",
+                JsonObject().apply {
+                    addProperty("building", buildingEvents.size)
+                    addProperty("submitted", submittedEvents.size)
+                    addProperty("active", active.size)
+                    addProperty("upcoming", upcoming.size)
+                },
+            )
             addProperty("sessionLabel", when (session?.mode) {
                 EventManager.SessionMode.BUILD -> "Du baust an einem Event"
                 EventManager.SessionMode.REVIEW -> "Du prüfst ein Event"
@@ -803,19 +817,38 @@ class MenuGuiManager(private val plugin: Diawars) {
             }
         }
         val config = plugin.store.eventConfigStore.getConfig(session.eventId)
+        // Player-facing German names for the config screen (keys/types stay the wire ids).
+        val gameruleLabels = mapOf(
+            "keep-inventory" to "Inventar beim Tod behalten",
+            "mob-griefing" to "Mobs zerstören Blöcke",
+            "mob-drops" to "Mobs droppen Items",
+            "advance-weather" to "Wetterwechsel",
+            "block-drops" to "Blöcke droppen Items",
+        )
         val gamerules = JsonArray()
         de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.forEach { key ->
             gamerules.add(JsonObject().apply {
                 addProperty("key", key)
+                addProperty("label", gameruleLabels[key] ?: key)
                 addProperty("enabled", config.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true)
             })
         }
         val effectItems = listOf("SPEED", "JUMP_BOOST", "NIGHT_VISION", "FIRE_RESISTANCE", "RESISTANCE", "STRENGTH", "SATURATION")
+        val effectLabels = mapOf(
+            "SPEED" to "Geschwindigkeit",
+            "JUMP_BOOST" to "Sprungkraft",
+            "NIGHT_VISION" to "Nachtsehen",
+            "FIRE_RESISTANCE" to "Feuerschutz",
+            "RESISTANCE" to "Schadensresistenz",
+            "STRENGTH" to "Stärke",
+            "SATURATION" to "Sättigung",
+        )
         val effects = JsonArray()
         effectItems.forEach { name ->
             val level = config.effects.firstOrNull { it.type == name }?.let { it.amplifier + 1 } ?: 0
             effects.add(JsonObject().apply {
                 addProperty("type", name)
+                addProperty("label", effectLabels[name] ?: name)
                 addProperty("level", level)
             })
         }
@@ -824,7 +857,17 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("title", "Event-Konfiguration")
             addProperty("available", true)
             addProperty("eventId", session.eventId)
+            addProperty("eventName", plugin.store.eventStore.getEvent(session.eventId)?.name ?: "")
             addProperty("gameMode", config.gameMode.name)
+            addProperty(
+                "gameModeLabel",
+                when (config.gameMode) {
+                    GameMode.SURVIVAL -> "Überleben"
+                    GameMode.CREATIVE -> "Kreativ"
+                    GameMode.ADVENTURE -> "Abenteuer"
+                    GameMode.SPECTATOR -> "Zuschauen"
+                },
+            )
             addProperty("advanceTime", config.advanceTime)
             addProperty("fixedTime", config.fixedTime)
             addProperty("hasCustomInventory", hasCustomInv)
