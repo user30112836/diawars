@@ -10,6 +10,7 @@ import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.PlayerNameCache
+import de.davidsw.diawars.util.WorldClock
 import org.bukkit.entity.Player
 import java.util.UUID
 
@@ -22,7 +23,7 @@ import java.util.UUID
  * {@code /admin} without arguments sends {@code diawars:admin_open} and the
  * mod then fetches the lists it shows via {@code diawars:admin_fetch}
  * (sections: overview, bugs, reports, report, mods, events, images,
- * images_player, log, players, eventids). The answers go out as
+ * images_player, log, players, eventids, realtime). The answers go out as
  * {@code diawars:admin_data} JSON. Actions are <b>not</b> a separate channel:
  * the mod runs the regular {@code /admin ...} commands itself, so permission
  * checks, validation, logging and chat feedback stay server-side in one
@@ -169,6 +170,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "pvp" -> buildPvp()
         "eventids" -> buildEventIds()
         "playtime" -> buildPlaytime(filter)
+        "realtime" -> buildRealtime()
         else -> null
     }
 
@@ -577,6 +579,32 @@ class AdminGuiManager(private val plugin: Diawars) {
             }
             add("samples", arr)
             add("recent", arr) // compatibility
+        }
+    }
+
+    private fun buildRealtime(): JsonObject {
+        val infos = WorldClock.infos(plugin.server.worlds)
+        fun JsonObject.addClock(info: WorldClock.Info) {
+            addProperty("world", info.world)
+            addProperty("environment", info.environment)
+            addProperty("ticks", info.ticks)
+            addProperty("fullTime", info.fullTime)
+            addProperty("day", info.day)
+            addProperty("clock", info.clock)
+            addProperty("phase", info.phase)
+            addProperty("dayTime", info.dayTime)
+            addProperty("advanceTime", info.advanceTime)
+        }
+        return JsonObject().apply {
+            infos.firstOrNull()?.let { addClock(it) }
+            val items = JsonArray()
+            infos.forEachIndexed { index, info ->
+                items.add(JsonObject().apply {
+                    addClock(info)
+                    addProperty("primary", index == 0)
+                })
+            }
+            add("items", items)
         }
     }
 

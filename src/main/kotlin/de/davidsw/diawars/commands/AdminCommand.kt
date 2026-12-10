@@ -8,6 +8,7 @@ import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
+import de.davidsw.diawars.util.WorldClock
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.command.Command
@@ -51,6 +52,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "vault" -> handleVaultConfig(sender, args.drop(1))
             "config" -> handleConfig(sender, args.drop(1))
             "playtime" -> handlePlaytime(sender, args.drop(1))
+            "realtime" -> handleRealtime(sender, args.drop(1))
             else -> sendHelp(sender)
         }
 
@@ -1163,6 +1165,55 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
     }
 
     // ------------------------------------------------------------------
+    // realtime (current daytime)
+    // ------------------------------------------------------------------
+
+    private fun handleRealtime(sender: CommandSender, args: List<String>) {
+        val worlds = plugin.server.worlds
+        if (worlds.isEmpty()) {
+            sender.sendMessage(mm("<red>Keine Welt geladen.</red>"))
+            return
+        }
+
+        val wanted = args.getOrNull(0)
+        if (wanted != null) {
+            val world = worlds.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+            if (world == null) {
+                sender.sendMessage(mm("<red>Unbekannte Welt: <white>${escape(wanted)}</white>! Verwendung: /admin realtime [welt]</red>"))
+                return
+            }
+            val info = WorldClock.info(world)
+            sender.sendMessage(
+                mm(
+                    """
+                    <gold>=== Echtzeit / Tageszeit ===</gold>
+                    <gray>Welt <yellow>${escape(info.world)}</yellow>: <white>${info.clock} Uhr</white> <gray>(<white>${escape(info.phase)}</white>)</gray></gray>
+                    <gray>Ticks: <white>${info.ticks}</white> · Tag <white>${info.day}</white> · Zyklus: <white>${if (info.advanceTime) "läuft normal" else "fixiert"}</white></gray>
+                    <dark_gray>Volle Zeit: ${info.fullTime} Ticks · Umgebung: ${info.environment} · Tagzeit (Bukkit): ${if (info.dayTime) "ja" else "nein"}</dark_gray>
+                    """.trimIndent(),
+                ),
+            )
+            return
+        }
+
+        val infos = WorldClock.infos(worlds)
+        val primary = infos.first()
+        val lines = mutableListOf(
+            "<gold>=== Echtzeit / Tageszeit ===</gold>",
+            "<gray>Hauptwelt <yellow>${escape(primary.world)}</yellow>: <white>${primary.clock} Uhr</white> <gray>(<white>${escape(primary.phase)}</white>)</gray></gray>",
+            "<gray>Ticks: <white>${primary.ticks}</white> · Tag <white>${primary.day}</white> · Zyklus: <white>${if (primary.advanceTime) "läuft normal" else "fixiert"}</white></gray>",
+            "<dark_gray>Volle Zeit: ${primary.fullTime} Ticks · Umgebung: ${primary.environment} · Tagzeit (Bukkit): ${if (primary.dayTime) "ja" else "nein"}</dark_gray>",
+        )
+        if (infos.size > 1) {
+            lines += "<gray>Weitere Welten:</gray>"
+            infos.drop(1).forEach { info ->
+                lines += "<gray>- <yellow>${escape(info.world)}</yellow>: <white>${info.clock} Uhr</white> <dark_gray>(${info.ticks} Ticks · ${escape(info.phase)} · Zyklus ${if (info.advanceTime) "läuft" else "fixiert"})</dark_gray></gray>"
+            }
+        }
+        sender.sendMessage(mm(lines.joinToString("\n")))
+    }
+
+    // ------------------------------------------------------------------
     // help
     // ------------------------------------------------------------------
 
@@ -1207,6 +1258,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin playtime <spieler></yellow><gray> - Spielzeit eines Spielers anzeigen</gray>
                 <yellow>/admin playtime top <total|longest|last> [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
                 <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
+                <yellow>/admin realtime [welt]</yellow><gray> - Aktuelle Tageszeit anzeigen</gray>
                 """.trimIndent(),
             ),
         )
@@ -1223,7 +1275,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "msg", "image", "vault", "config", "playtime")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "msg", "image", "vault", "config", "playtime", "realtime")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1407,6 +1459,13 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 }
                 if (args.size == 4 && args[1].equals("top", ignoreCase = true)) {
                     return listOf("5", "10", "20").filter { it.startsWith(args[3]) }
+                }
+            }
+
+            "realtime" -> {
+                if (args.size == 2) {
+                    return plugin.server.worlds.map { it.name }
+                        .filter { it.startsWith(args[1], ignoreCase = true) }
                 }
             }
 
