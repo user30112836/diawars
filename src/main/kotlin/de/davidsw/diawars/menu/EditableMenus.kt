@@ -101,6 +101,7 @@ object EditableMenus {
             MenuButton("invite", 39, Material.PLAYER_HEAD, "Spieler einladen", LEVEL_SECONDARY),
             MenuButton("ban", 40, Material.IRON_BARS, "Spieler entfernen", LEVEL_ADVANCED),
             MenuButton("status", 41, Material.NETHER_STAR, "Vault-Status", LEVEL_SECONDARY),
+            MenuButton("leave", 42, Material.OAK_DOOR, "Vault verlassen", LEVEL_CORE),
         ),
     )
 

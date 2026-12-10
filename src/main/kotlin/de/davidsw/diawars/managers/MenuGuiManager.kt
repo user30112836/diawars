@@ -12,6 +12,7 @@ import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.ScoreboardComponent
 import de.davidsw.diawars.stores.ScoreboardPreference
+import de.davidsw.diawars.stores.VaultClaim
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
@@ -36,7 +37,7 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     /** Rows the client mod can actually show, reported once per screen/init. */
-    private val imageRows = mutableMapOf<UUID, Int>()
+    private val pageRows = mutableMapOf<UUID, Int>()
 
     private data class GalleryEntry(val file: String, val label: String, val mapId: Int)
     private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
@@ -45,8 +46,12 @@ class MenuGuiManager(private val plugin: Diawars) {
     private val splitPartRegex = Regex("^(.+) \\((\\d+)\\)$")
 
     fun setImageRows(player: Player, rows: Int) {
-        imageRows[player.uniqueId] = rows.coerceIn(1, 12)
+        pageRows[player.uniqueId] = rows.coerceIn(1, 12)
     }
+
+    /** Page size reported by the current client screen (gallery-style handshakes). */
+    private fun reportedRows(player: Player): Int =
+        pageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
 
     fun canOpenGui(player: Player): Boolean =
         !BedrockUtil.isBedrock(player) &&
@@ -54,7 +59,13 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     fun openGui(player: Player, screen: String = "main"): Boolean {
         if (!canOpenGui(player)) return false
-        val payload = JsonObject().apply { addProperty("screen", screen) }
+        // Whenever an invitation exists the mod gets the chooser first.
+        val target = if (screen == "vault" && plugin.menu.vaultSelectMenu.needsSelection(player)) {
+            "vault_select"
+        } else {
+            screen
+        }
+        val payload = JsonObject().apply { addProperty("screen", target) }
         return send(player, MenuModListener.OPEN_CHANNEL, payload)
     }
 
@@ -90,8 +101,10 @@ class MenuGuiManager(private val plugin: Diawars) {
         "main" -> buildMain(player)
         "settings" -> buildSettings(player)
         "toggles" -> buildToggles(player)
-        "vault" -> buildVault(player)
-        "vault_list" -> buildVaultList(filter)
+        "vault" -> buildVault(player, filter)
+        "vault_select" -> buildVaultSelect(player, filter)
+        "vault_list" -> buildVaultList(player, filter)
+        "vault_detail" -> buildVaultDetail(player, filter)
         "border" -> buildBorder(player)
         "scoreboard" -> buildScoreboard(player)
         "events" -> buildEvents(player)
@@ -162,12 +175,17 @@ class MenuGuiManager(private val plugin: Diawars) {
 
         btn("settings", "Einstellungen", "comparator", listOf("Border und Sidebar anpassen"))
 
-        val vaultLore = if (ownClaim != null) {
-            val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
-            val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
-            listOf("Dein Vault: $vaultName", "Diamanten: $vaultDiamonds")
-        } else {
-            listOf("Du hast noch kein Vault beansprucht")
+        val invitedCount = plugin.store.vaultClaimStore.getClaimsInvitedTo(player.uniqueId).size
+        val vaultLore = buildList {
+            if (ownClaim != null) {
+                val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
+                val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
+                add("Dein Vault: $vaultName")
+                add("Diamanten: $vaultDiamonds")
+            } else {
+                add("Du hast noch kein Vault beansprucht")
+            }
+            if (invitedCount > 0) add("Eingeladen zu: $invitedCount Vault(s)")
         }
         btn("vault", "Vault-Verwaltung", "vault", vaultLore)
 
@@ -288,92 +306,229 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildVault(player: Player): JsonObject {
-        val layout = layout(player, EditableMenus.vault)
-        val claims = plugin.store.vaultClaimStore
-        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
-        val ownClaim = claims.getClaimByOwner(player.uniqueId)
-        val invitedClaims = claims.getClaimsInvitedTo(player.uniqueId)
-        val buttons = JsonArray()
-
-        layout.slotOf("list")?.let {
-            buttons.add(buttonJson("list", "Vault-Liste", "chest", listOf("Alle Vaults anzeigen"), it))
-        }
-        layout.slotOf("claim")?.let { slot ->
-            if (ownClaim != null) {
-                buttons.add(buttonJson("claim", "Vault freigeben", "barrier", listOf("Gibt dein beanspruchtes Vault frei"), slot))
-            } else {
-                val canClaim = team != null
-                buttons.add(buttonJson("claim", "Vault beanspruchen", "diamond_block",
-                    if (canClaim) listOf("Beansprucht das Vault in deiner Nähe") else listOf("Du bist in keinem Team oder hast bereits ein Vault"),
-                    slot, enabled = canClaim))
-            }
-        }
-        layout.slotOf("invite")?.let { slot ->
-            val canInvite = ownClaim != null
-            buttons.add(buttonJson("invite", "Spieler einladen", "player_head",
-                if (canInvite) listOf("Lädt ein Teammitglied zu deinem Vault ein") else listOf("Du hast kein Vault beansprucht"),
-                slot, enabled = canInvite))
-        }
-        layout.slotOf("ban")?.let { slot ->
-            val canBan = ownClaim != null && ownClaim.invited.isNotEmpty()
-            buttons.add(buttonJson("ban", "Spieler entfernen", "iron_bars",
-                if (canBan) listOf("Entfernt einen eingeladenen Spieler") else listOf("Niemand ist eingeladen"),
-                slot, enabled = canBan))
-        }
-        layout.slotOf("status")?.let { slot ->
-            val lore = mutableListOf<String>()
-            if (ownClaim != null) {
-                val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
-                val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
-                val invitedNames = ownClaim.invited.map { PlayerNameCache.nameOf(it) }
-                lore += "Dein Vault: $vaultName"
-                lore += "Diamanten: $vaultDiamonds"
-                lore += if (invitedNames.isEmpty()) "Eingeladen: Niemand" else "Eingeladen: ${invitedNames.joinToString(", ")}"
-            } else {
-                lore += "Du hast kein Vault beansprucht"
-            }
-            if (invitedClaims.isNotEmpty()) {
-                lore += ""
-                lore += "Eingeladen zu:"
-                invitedClaims.forEach { claim ->
-                    val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
-                    val ownerName = PlayerNameCache.nameOf(claim.owner)
-                    lore += "- $vaultName (von $ownerName)"
-                }
-            }
-            buttons.add(buttonJson("status", "Dein Vault-Status", "nether_star", lore, slot))
-        }
-
+    /** Data for one vault in the chooser (owned or invited). */
+    private fun vaultChoice(claim: VaultClaim, owner: Boolean): JsonObject {
+        val vault = plugin.vaultManager.getVaultById(claim.vaultId)
         return JsonObject().apply {
-            addProperty("title", "Vault-Verwaltung")
-            add("buttons", buttons)
+            addProperty("id", claim.vaultId)
+            addProperty("name", vaultDisplayName(claim, vault))
+            addProperty("owner", PlayerNameCache.nameOf(claim.owner))
+            addProperty("ownerUuid", claim.owner.toString())
+            addProperty("role", if (owner) "owner" else "member")
+            addProperty("diamonds", plugin.store.vaultDiamondStore.getVaultCount(claim.vaultId))
+            addProperty("location", vault?.let { vaultLocation(it) } ?: "")
         }
     }
 
-    private fun buildVaultList(filter: String): JsonObject {
-        val page = filter.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        val vaults = plugin.vaultManager.getSortedVaults()
+    /**
+     * Chooser, paginated like the gallery: the filter is the page, the rows
+     * come from the client's page-size handshake; only that slice is sent.
+     */
+    private fun buildVaultSelect(player: Player, filter: String = ""): JsonObject {
+        val claims = plugin.store.vaultClaimStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val page = filter.split("|").getOrNull(0)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = reportedRows(player)
+        val accessible = plugin.menu.vaultSelectMenu.accessibleClaims(player)
+        val totalPages = if (accessible.isEmpty()) 1 else ((accessible.size - 1) / rows) + 1
+        val safePage = page.coerceIn(0, totalPages - 1)
+        val items = JsonArray().apply {
+            accessible.drop(safePage * rows).take(rows).forEach { (claim, owner) -> add(vaultChoice(claim, owner)) }
+        }
+        val data = JsonObject().apply {
+            addProperty("title", "Vault auswählen")
+            addProperty("canClaim", team != null && claims.getClaimByOwner(player.uniqueId) == null)
+            addProperty("page", safePage)
+            addProperty("totalPages", totalPages)
+            addProperty("total", accessible.size)
+            add("items", items)
+        }
+        // Which nearby vault the claim button would take (same data as buildVault).
+        val nearby = plugin.vaultManager.findNearbyVault(player.location)
+        if (nearby != null) {
+            val nearbyAvailable = claims.getClaim(nearby.id) == null && nearby.team == team
+            data.add("nearby", JsonObject().apply {
+                addProperty("id", nearby.id)
+                addProperty("name", nearby.displayName)
+                addProperty("location", vaultLocation(nearby))
+                addProperty("team", nearby.team.displayName)
+                addProperty("available", nearbyAvailable)
+            })
+        }
+        return data
+    }
+
+    /**
+     * Vault management view. The filter is {@code vaultId|page}: part 0
+     * selects one of the player's accessible vaults (blank = owned vault, or
+     * the sole invitation); the page paginates the member list like the
+     * gallery, with the rows from the client's page-size handshake
+     * (no page part = all members, used by action refreshes).
+     */
+    private fun buildVault(player: Player, filter: String = ""): JsonObject {
+        val claims = plugin.store.vaultClaimStore
+        val diamonds = plugin.store.vaultDiamondStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val ownClaim = claims.getClaimByOwner(player.uniqueId)
+        val invitedClaims = claims.getClaimsInvitedTo(player.uniqueId)
+
+        val filterParts = filter.split("|")
+        val memberPage = filterParts.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val memberRows = if (filterParts.size > 1) reportedRows(player) else Int.MAX_VALUE
+        val requestedId = (filterParts.getOrNull(0) ?: "").ifBlank {
+            ownClaim?.vaultId ?: invitedClaims.singleOrNull()?.vaultId ?: ""
+        }
+        val selected = requestedId.takeIf { it.isNotBlank() }?.let { id ->
+            claims.getClaim(id)?.takeIf { it.owner == player.uniqueId || player.uniqueId in it.invited }
+        }
+        val canManage = selected?.owner == player.uniqueId
+
+        val data = JsonObject().apply {
+            addProperty("title", "Vault-Verwaltung")
+            addProperty("canClaim", team != null)
+            addProperty("canManage", canManage)
+            addProperty("selectedId", selected?.vaultId ?: "")
+        }
+
+        if (selected != null) {
+            val vault = plugin.vaultManager.getVaultById(selected.vaultId)
+            data.addProperty("vaultId", selected.vaultId)
+            data.addProperty("name", vaultDisplayName(selected, vault))
+            data.addProperty("customName", selected.displayName)
+            data.addProperty("location", vault?.let { vaultLocation(it) } ?: "")
+            data.addProperty("world", vault?.world ?: "")
+            data.addProperty("team", vault?.team?.displayName ?: "")
+            data.addProperty("diamonds", diamonds.getVaultCount(selected.vaultId))
+            data.addProperty("owner", PlayerNameCache.nameOf(selected.owner))
+            // The owner always heads the player list, also in their own vault;
+            // only the requested page of it is sent (gallery-style paging).
+            val allMembers = mutableListOf<UUID>().apply {
+                add(selected.owner)
+                addAll(selected.invited.filter { it != selected.owner })
+            }
+            val membersTotalPages = if (allMembers.isEmpty()) 1
+                else ((allMembers.size - 1) / memberRows) + 1
+            val safeMemberPage = memberPage.coerceIn(0, membersTotalPages - 1)
+            data.addProperty("membersPage", safeMemberPage)
+            data.addProperty("membersTotalPages", membersTotalPages)
+            data.addProperty("membersTotal", allMembers.size)
+            data.add("members", JsonArray().apply {
+                allMembers.drop(safeMemberPage * memberRows).take(memberRows).forEach { id ->
+                    add(JsonObject().apply {
+                        addProperty("uuid", id.toString())
+                        addProperty("name", PlayerNameCache.nameOf(id))
+                        addProperty("owner", id == selected.owner)
+                    })
+                }
+            })
+        }
+
+        val nearby = plugin.vaultManager.findNearbyVault(player.location)
+        val nearbyAvailable = nearby != null && claims.getClaim(nearby.id) == null && nearby.team == team
+        data.addProperty("canClaimHere", nearbyAvailable)
+        if (nearby != null) {
+            data.add("nearby", JsonObject().apply {
+                addProperty("id", nearby.id)
+                addProperty("name", nearby.displayName)
+                addProperty("location", vaultLocation(nearby))
+                addProperty("team", nearby.team.displayName)
+                addProperty("available", nearbyAvailable)
+            })
+        }
+
+        // An owner may also be invited to somebody else's vault, so owning one
+        // no longer hides them from the invite suggestions.
+        data.add("inviteSuggestions", JsonArray().apply {
+            if (team != null && ownClaim != null) {
+                plugin.teamManager.getTeamMembers(team).forEach { id ->
+                    if (id == player.uniqueId || id in ownClaim.invited) return@forEach
+                    plugin.server.getPlayer(id)?.name?.let { add(it) }
+                }
+            }
+        })
+
+        data.add("invited", JsonArray().apply {
+            invitedClaims.forEach { claim ->
+                add(vaultChoice(claim, claim.owner == player.uniqueId))
+            }
+        })
+        return data
+    }
+
+    /**
+     * Filter string is {@code page|team|usage|sort} (a plain number still means page 1/all/all/name).
+     * team = all|own|enemy, usage = all|free|used, sort = name|team|status.
+     */
+    private fun buildVaultList(player: Player, filter: String): JsonObject {
+        val parts = filter.split("|")
+        val page = parts.getOrNull(0)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val teamFilter = parts.getOrNull(1)?.takeIf { it in setOf("all", "own", "enemy") } ?: "all"
+        val usageFilter = parts.getOrNull(2)?.takeIf { it in setOf("all", "free", "used") } ?: "all"
+        val sort = parts.getOrNull(3)?.takeIf { it in setOf("name", "team", "status", "diamonds", "distance") } ?: "name"
+        val reverse = parts.getOrNull(4)?.let { it == "1" || it.equals("true", ignoreCase = true) } ?: false
+
+        val playerTeam = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        val claims = plugin.store.vaultClaimStore
+        val diamonds = plugin.store.vaultDiamondStore
+        var vaults = plugin.vaultManager.getSortedVaults().filter { vault ->
+            val claim = claims.getClaim(vault.id)
+            val teamOk = when (teamFilter) {
+                "own" -> playerTeam != null && vault.team == playerTeam
+                "enemy" -> playerTeam != null && vault.team != playerTeam
+                else -> true
+            }
+            val usageOk = when (usageFilter) {
+                "free" -> claim == null
+                "used" -> claim != null
+                else -> true
+            }
+            teamOk && usageOk
+        }
+        // Ordering must match what the list shows: claim-renamed vaults use the
+        // claim name, matching is case-insensitive, id breaks ties.
+        fun displayedName(vault: VaultRegion): String =
+            claims.getClaim(vault.id)?.let { vaultDisplayName(it, vault) } ?: vault.displayName
+        fun nameKey(vault: VaultRegion): String = displayedName(vault).lowercase()
+        val byName = compareBy<VaultRegion> { nameKey(it) }.thenBy { it.id }
+        // Unclaimed vaults are shown as "-" and must sort below every diamond
+        // count, including claimed vaults with 0 diamonds.
+        fun diamondKey(vault: VaultRegion): Int =
+            if (claims.getClaim(vault.id) == null) -1 else diamonds.getVaultCount(vault.id)
+        vaults = when (sort) {
+            "team" -> vaults.sortedWith(compareBy<VaultRegion> { it.team.configKey }.then(byName))
+            // Status: claimed vaults first ordered by owner name (case-insensitive),
+            // then unclaimed ("Frei") last; vault name breaks ties.
+            "status" -> vaults.sortedWith(
+                compareBy<VaultRegion> { claims.getClaim(it.id) == null }
+                    .thenBy { claims.getClaim(it.id)?.let { c -> PlayerNameCache.nameOf(c.owner).lowercase() } ?: "" }
+                    .then(byName)
+            )
+            "diamonds" -> vaults.sortedWith(compareBy<VaultRegion> { diamondKey(it) }.then(byName))
+            "distance" -> vaults.sortedWith(compareBy<VaultRegion> { distanceTo(it, player) }.then(byName))
+            else -> vaults.sortedWith(byName)
+        }
+        if (reverse) vaults = vaults.reversed()
+
         val pageSize = 21
         val totalPages = if (vaults.isEmpty()) 1 else ((vaults.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
-        val claims = plugin.store.vaultClaimStore
-        val diamonds = plugin.store.vaultDiamondStore
         val items = JsonArray()
         vaults.drop(safePage * pageSize).take(pageSize).forEach { vault ->
             val claim = claims.getClaim(vault.id)
-            val vaultDiamonds = diamonds.getVaultCount(vault.id)
             val ownerName = claim?.let { PlayerNameCache.nameOf(it.owner) }
             items.add(JsonObject().apply {
                 addProperty("id", vault.id)
-                addProperty("name", vault.displayName)
+                addProperty("name", claim?.let { vaultDisplayName(it, vault) } ?: vault.displayName)
+                addProperty("configName", vault.displayName)
                 addProperty("team", vault.team.displayName)
                 addProperty("teamKey", vault.team.name)
                 addProperty("claimed", claim != null)
                 addProperty("owner", ownerName ?: "")
-                addProperty("diamonds", vaultDiamonds)
+                addProperty("diamonds", diamonds.getVaultCount(vault.id))
                 addProperty("world", vault.world)
-                addProperty("location", "X ${vault.minX}..${vault.maxX}, Z ${vault.minZ}..${vault.maxZ}")
+                addProperty("location", vaultLocation(vault))
+                addProperty("x", (vault.minX + vault.maxX) / 2)
+                addProperty("z", (vault.minZ + vault.maxZ) / 2)
             })
         }
         return JsonObject().apply {
@@ -381,8 +536,59 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("page", safePage)
             addProperty("totalPages", totalPages)
             addProperty("total", vaults.size)
+            addProperty("team", teamFilter)
+            addProperty("usage", usageFilter)
+            addProperty("sort", sort)
+            addProperty("reverse", reverse)
             add("items", items)
         }
+    }
+
+    private fun buildVaultDetail(player: Player, id: String): JsonObject {
+        val claim = plugin.store.vaultClaimStore.getClaim(id)
+            ?: return JsonObject().apply { addProperty("error", "Dieses Vault ist nicht beansprucht.") }
+        if (claim.owner != player.uniqueId && player.uniqueId !in claim.invited) {
+            return JsonObject().apply { addProperty("error", "Du hast keinen Zugang zu diesem Vault.") }
+        }
+        val vault = plugin.vaultManager.getVaultById(id)
+        val data = JsonObject().apply {
+            addProperty("title", "Vault-Details")
+            addProperty("id", id)
+            addProperty("name", vaultDisplayName(claim, vault))
+            addProperty("owner", PlayerNameCache.nameOf(claim.owner))
+            addProperty("diamonds", plugin.store.vaultDiamondStore.getVaultCount(id))
+            addProperty("location", vault?.let { vaultLocation(it) } ?: "")
+            addProperty("world", vault?.world ?: "")
+        }
+        data.add("members", JsonArray().apply {
+            add(JsonObject().apply {
+                addProperty("name", PlayerNameCache.nameOf(claim.owner))
+                addProperty("owner", true)
+            })
+            claim.invited.forEach { invited ->
+                add(JsonObject().apply {
+                    addProperty("name", PlayerNameCache.nameOf(invited))
+                    addProperty("owner", false)
+                })
+            }
+        })
+        return data
+    }
+
+    private fun vaultDisplayName(claim: VaultClaim, vault: VaultRegion?): String =
+        claim.displayName.ifBlank { vault?.displayName ?: claim.vaultId }
+
+    /** Position as "x | z" (vault centre, `(min + max) / 2`, no labels). */
+    private fun vaultLocation(vault: VaultRegion): String =
+        "${(vault.minX + vault.maxX) / 2} | ${(vault.minZ + vault.maxZ) / 2}"
+
+    /** Horizontal distance from the player to the vault centre (blocks). */
+    private fun distanceTo(vault: VaultRegion, player: Player): Double {
+        val cx = (vault.minX + vault.maxX) / 2.0 + 0.5
+        val cz = (vault.minZ + vault.maxZ) / 2.0 + 0.5
+        val loc = player.location
+        if (loc.world?.name != vault.world) return Double.MAX_VALUE
+        return kotlin.math.hypot(loc.x - cx, loc.z - cz)
     }
 
     private fun buildBorder(player: Player): JsonObject {
@@ -640,7 +846,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
         // Only the requested page goes over the wire. The client mod reports
         // how many rows fit its current GUI size; the rest go on later pages.
-        val pageSize = imageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
+        val pageSize = reportedRows(player)
         val maps = plugin.store.imageMapStore.getAll()
         fun mapIdOf(file: String): Int {
             val existing = maps.entries.firstOrNull { (_, map) ->
@@ -807,6 +1013,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             "toggles" -> handleTogglesAction(player, action, doc)
             "vault" -> handleVaultAction(player, action, doc)
             "vault_list" -> handleVaultListAction(player, action, doc)
+            "vault_detail" -> handleVaultDetailAction(player, action, doc)
             "border" -> handleBorderAction(player, action, doc)
             "scoreboard" -> handleScoreboardAction(player, action, doc)
             "events" -> handleEventsAction(player, action, doc)
@@ -926,19 +1133,134 @@ class MenuGuiManager(private val plugin: Diawars) {
         when (doc.string("button")) {
             "list" -> openGui(player, "vault_list")
             "claim" -> {
-                handleVaultClaim(player)
+                val id = doc.string("id")
+                if (id.isNullOrBlank()) handleVaultClaim(player) else handleVaultClaim(player, id)
+                refresh(player, "vault")
+            }
+            "unclaim" -> {
+                val claims = plugin.store.vaultClaimStore
+                val claim = claims.getClaimByOwner(player.uniqueId)
+                if (claim != null) {
+                    val name = vaultDisplayName(claim, plugin.vaultManager.getVaultById(claim.vaultId))
+                    claims.unclaim(claim.vaultId)
+                    player.sendMessage(mm("<yellow>Du hast dein Vault <gold>${escape(name)}</gold> freigegeben.</yellow>"))
+                }
                 refresh(player, "vault")
             }
             "invite" -> {
-                if (plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId) == null) return
-                plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_INVITE)
+                val name = doc.string("name")?.trim().orEmpty()
+                if (name.isEmpty()) return
+                val claims = plugin.store.vaultClaimStore
+                val claim = claims.getClaimByOwner(player.uniqueId) ?: return
+                val target = plugin.server.getPlayerExact(name)
+                if (target == null) {
+                    player.sendMessage(mm("<red>Dieser Spieler ist nicht online!</red>"))
+                    return
+                }
+                if (target.uniqueId == player.uniqueId) {
+                    player.sendMessage(mm("<red>Du kannst dich nicht selbst einladen!</red>"))
+                    return
+                }
+                if (!plugin.teamManager.arePlayersInSameTeam(player.uniqueId, target.uniqueId)) {
+                    player.sendMessage(mm("<red>Du kannst nur Spieler aus deinem eigenen Team einladen!</red>"))
+                    return
+                }
+                if (target.uniqueId in claim.invited) {
+                    player.sendMessage(mm("<red><yellow>${escape(target.name)}</yellow> ist bereits eingeladen!</red>"))
+                    return
+                }
+                claims.invite(claim.vaultId, target.uniqueId)
+                player.sendMessage(mm("<green>✓ <yellow>${escape(target.name)}</yellow> wurde zu deinem Vault eingeladen!</green>"))
+                plugin.messageManager.sendOrQueue(
+                    target.uniqueId,
+                    "<green>Du wurdest von <yellow>${escape(player.name)}</yellow> zu seinem Vault eingeladen! Du kannst dort jetzt Diamantblöcke platzieren.</green>",
+                    true,
+                    player,
+                )
+                refresh(player, "vault")
             }
             "ban" -> {
-                val claim = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId) ?: return
-                if (claim.invited.isEmpty()) return
-                plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_BAN)
+                val name = doc.string("name")?.trim().orEmpty()
+                if (name.isEmpty()) return
+                val claims = plugin.store.vaultClaimStore
+                val claim = claims.getClaimByOwner(player.uniqueId) ?: return
+                val targetId = claim.invited.firstOrNull { PlayerNameCache.nameOf(it).equals(name, ignoreCase = true) }
+                    ?: run {
+                        player.sendMessage(mm("<red>Dieser Spieler ist nicht zu deinem Vault eingeladen!</red>"))
+                        return
+                    }
+                claims.ban(claim.vaultId, targetId)
+                player.sendMessage(mm("<yellow>✓ <yellow>${escape(name)}</yellow> wurde aus deinem Vault entfernt!</yellow>"))
+                plugin.messageManager.sendOrQueue(
+                    targetId,
+                    "<red>Du wurdest aus dem Vault von <yellow>${escape(player.name)}</yellow> entfernt!</red>",
+                    true,
+                    player,
+                )
+                refresh(player, "vault")
+            }
+            "leave" -> {
+                val id = doc.string("id")?.trim().orEmpty()
+                if (id.isEmpty()) return
+                val claims = plugin.store.vaultClaimStore
+                val claim = claims.getClaim(id) ?: return
+                if (claim.owner == player.uniqueId || player.uniqueId !in claim.invited) return
+                val name = vaultDisplayName(claim, plugin.vaultManager.getVaultById(id))
+                claims.leave(id, player.uniqueId)
+                player.sendMessage(mm("<yellow>Du hast das Vault <gold>${escape(name)}</gold> verlassen.</yellow>"))
+                plugin.messageManager.sendOrQueue(
+                    claim.owner,
+                    "<yellow><yellow>${escape(player.name)}</yellow> hat dein Vault <gold>${escape(name)}</gold> verlassen.</yellow>",
+                    true,
+                    player,
+                )
+                refresh(player, "vault", id)
+            }
+            "rename" -> {
+                val name = doc.string("name")?.trim().orEmpty()
+                if (name.isEmpty() || name.length > 32) {
+                    player.sendMessage(mm("<red>Ungültiger Name! Bitte 1 bis 32 Zeichen eingeben.</red>"))
+                    return
+                }
+                val claims = plugin.store.vaultClaimStore
+                val claim = claims.getClaimByOwner(player.uniqueId) ?: return
+                claims.rename(claim.vaultId, name)
+                player.sendMessage(mm("<green>✓ Vault in <gold>${escape(name)}</gold> umbenannt.</green>"))
+                refresh(player, "vault")
             }
         }
+    }
+
+    private fun handleVaultClaim(player: Player, id: String) {
+        val claims = plugin.store.vaultClaimStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        if (team == null) {
+            player.sendMessage(mm("<red>Du bist in keinem Team!</red>"))
+            return
+        }
+        if (claims.hasClaimedAnyVault(player.uniqueId)) {
+            player.sendMessage(mm("<red>Du hast bereits einen Vault beansprucht!</red>"))
+            return
+        }
+        val vault = plugin.vaultManager.getVaultById(id)
+        if (vault == null) {
+            player.sendMessage(mm("<red>Dieses Vault existiert nicht!</red>"))
+            return
+        }
+        if (vault.team != team) {
+            player.sendMessage(mm("<red>Dieses Vault gehört nicht deinem Team!</red>"))
+            return
+        }
+        if (plugin.vaultManager.findNearbyVault(player.location)?.id != id) {
+            player.sendMessage(mm("<red>Du musst in der Nähe dieses Vaults stehen um es zu beanspruchen!</red>"))
+            return
+        }
+        if (claims.getClaim(id) != null) {
+            player.sendMessage(mm("<red>Dieses Vault wurde bereits beansprucht!</red>"))
+            return
+        }
+        claims.claim(id, player.uniqueId)
+        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${escape(vault.displayName)}</gold> beansprucht!</green>"))
     }
 
     private fun handleVaultClaim(player: Player) {
@@ -979,20 +1301,26 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun handleVaultListAction(player: Player, action: String, doc: JsonObject) {
-        if (action == "click") {
-            val id = doc.string("id") ?: return
-            val vault = plugin.vaultManager.getVaultById(id) ?: return
-            val claims = plugin.store.vaultClaimStore
-            val diamonds = plugin.store.vaultDiamondStore
-            val claim = claims.getClaim(vault.id)
-            val vaultDiamonds = diamonds.getVaultCount(vault.id)
-            val statusText = if (claim != null) {
-                val ownerName = PlayerNameCache.nameOf(claim.owner)
-                "<green>Beansprucht</green> <gray>von</gray> <white>$ownerName</white>"
-            } else "<yellow>Frei</yellow>"
-            val teamColor = when (vault.team) { Team.TEAM_A -> "green"; Team.TEAM_B -> "blue" }
-            player.sendMessage(mm("<$teamColor>${vault.displayName}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray> <gray>|</gray> <white>${vault.world} X ${vault.minX}..${vault.maxX}, Z ${vault.minZ}..${vault.maxZ}</white>"))
-        }
+        if (action == "click") sendVaultInfo(player, doc.string("id") ?: return)
+    }
+
+    private fun handleVaultDetailAction(player: Player, action: String, doc: JsonObject) {
+        if (action == "info") sendVaultInfo(player, doc.string("id") ?: return)
+    }
+
+    private fun sendVaultInfo(player: Player, id: String) {
+        val vault = plugin.vaultManager.getVaultById(id) ?: return
+        val claims = plugin.store.vaultClaimStore
+        val diamonds = plugin.store.vaultDiamondStore
+        val claim = claims.getClaim(vault.id)
+        val vaultDiamonds = diamonds.getVaultCount(vault.id)
+        val statusText = if (claim != null) {
+            val ownerName = PlayerNameCache.nameOf(claim.owner)
+            "<green>Beansprucht</green> <gray>von</gray> <yellow>$ownerName</yellow>"
+        } else "<yellow>Frei</yellow>"
+        val teamColor = when (vault.team) { Team.TEAM_A -> "green"; Team.TEAM_B -> "blue" }
+        val name = claim?.let { vaultDisplayName(it, vault) } ?: vault.displayName
+        player.sendMessage(mm("<$teamColor>${escape(name)}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray> <gray>|</gray> <white>${vault.world} ${vaultLocation(vault)}</white>"))
     }
 
     private fun handleBorderAction(player: Player, action: String, doc: JsonObject) {

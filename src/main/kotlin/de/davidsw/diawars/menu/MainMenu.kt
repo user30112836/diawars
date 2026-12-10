@@ -133,21 +133,19 @@ class MainMenu(private val plugin: Diawars) {
 
         // Vault management
         val ownClaim = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId)
-        val vaultLore = if (ownClaim != null) {
-            val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
-            val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
-            listOf(
-                mm("<gray>Dein Vault: </gray><gold>$vaultName</gold>"),
-                mm("<gray>Diamanten: </gray><aqua>$vaultDiamonds</aqua>"),
-                mm(""),
-                mm("<yellow>Klicken zum Öffnen</yellow>"),
-            )
-        } else {
-            listOf(
-                mm("<gray>Du hast noch kein Vault beansprucht</gray>"),
-                mm(""),
-                mm("<yellow>Klicken zum Öffnen</yellow>"),
-            )
+        val invitedCount = plugin.store.vaultClaimStore.getClaimsInvitedTo(player.uniqueId).size
+        val vaultLore = buildList {
+            if (ownClaim != null) {
+                val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
+                val vaultDiamonds = plugin.store.vaultDiamondStore.getVaultCount(ownClaim.vaultId)
+                add(mm("<gray>Dein Vault: </gray><gold>$vaultName</gold>"))
+                add(mm("<gray>Diamanten: </gray><aqua>$vaultDiamonds</aqua>"))
+            } else {
+                add(mm("<gray>Du hast noch kein Vault beansprucht</gray>"))
+            }
+            if (invitedCount > 0) add(mm("<gray>Eingeladen zu: </gray><aqua>$invitedCount Vault(s)</aqua>"))
+            add(mm(""))
+            add(mm("<yellow>Klicken zum Öffnen</yellow>"))
         }
         place(inv, layout, BUTTON_VAULT, item(
             material = Material.VAULT,

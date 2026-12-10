@@ -470,6 +470,10 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v13: player-chosen display name for a claimed vault (client-menu rename).
+        listOf(
+            "ALTER TABLE vault_claims ADD COLUMN display_name TEXT NOT NULL DEFAULT ''",
+        ),
     )
 
     fun open() {

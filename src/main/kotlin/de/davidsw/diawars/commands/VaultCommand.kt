@@ -112,15 +112,15 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             return
         }
         if (target.uniqueId in claim.invited) {
-            player.sendMessage(mm("<red>${target.name} ist bereits eingeladen!</red>"))
+            player.sendMessage(mm("<red><yellow>${escape(target.name)}</yellow> ist bereits eingeladen!</red>"))
             return
         }
 
         claims.invite(claim.vaultId, target.uniqueId)
-        player.sendMessage(mm("<green>✓ <gold>${target.name}</gold> wurde zu deinem Vault eingeladen!</green>"))
+        player.sendMessage(mm("<green>✓ <yellow>${escape(target.name)}</yellow> wurde zu deinem Vault eingeladen!</green>"))
         plugin.messageManager.sendOrQueue(
             target.uniqueId,
-            "<green>Du wurdest von <gold>${player.name}</gold> zu seinem Vault eingeladen! Du kannst dort jetzt Diamantblöcke platzieren.</green>",
+            "<green>Du wurdest von <yellow>${escape(player.name)}</yellow> zu seinem Vault eingeladen! Du kannst dort jetzt Diamantblöcke platzieren.</green>",
             true,
             player,
         )
@@ -149,10 +149,10 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         }
 
         claims.ban(claim.vaultId, targetId)
-        player.sendMessage(mm("<yellow>✓ <gold>${escape(args[1])}</gold> wurde aus deinem Vault entfernt!</yellow>"))
+        player.sendMessage(mm("<yellow>✓ <yellow>${escape(args[1])}</yellow> wurde aus deinem Vault entfernt!</yellow>"))
         plugin.messageManager.sendOrQueue(
             targetId,
-            "<red>Du wurdest aus dem Vault von <gold>${player.name}</gold> entfernt!</red>",
+            "<red>Du wurdest aus dem Vault von <yellow>${escape(player.name)}</yellow> entfernt!</red>",
             true,
             player,
         )

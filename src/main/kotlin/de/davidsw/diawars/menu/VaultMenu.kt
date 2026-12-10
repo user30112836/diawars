@@ -5,6 +5,7 @@ import de.davidsw.diawars.managers.Team
 import de.davidsw.diawars.managers.TextInputManager
 import de.davidsw.diawars.stores.VaultClaim
 import de.davidsw.diawars.util.MenuUtils.item
+import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.PlayerNameCache
 import org.bukkit.Material
@@ -19,6 +20,7 @@ class VaultMenu(private val plugin: Diawars) {
         const val BUTTON_INVITE = "invite"
         const val BUTTON_BAN = "ban"
         const val BUTTON_STATUS = "status"
+        const val BUTTON_LEAVE = "leave"
     }
 
     private fun layout(player: Player): MenuLayout =
@@ -26,6 +28,16 @@ class VaultMenu(private val plugin: Diawars) {
 
     private fun place(inv: Inventory, layout: MenuLayout, buttonId: String, stack: ItemStack) {
         layout.slotOf(buttonId)?.let { inv.setItem(it, stack) }
+    }
+
+    /** Vault currently viewed: the chooser's pick, else the owned vault (or the only invitation). */
+    private fun selectedClaim(player: Player): VaultClaim? {
+        val claims = plugin.store.vaultClaimStore
+        val selectedId = plugin.menu.vaultSelectMenu.selected(player)
+        return selectedId?.let { claims.getClaim(it) }
+            ?.takeIf { it.owner == player.uniqueId || player.uniqueId in it.invited }
+            ?: claims.getClaimByOwner(player.uniqueId)
+            ?: claims.getClaimsInvitedTo(player.uniqueId).singleOrNull()
     }
 
     fun populateVaultMenu(inv: Inventory, player: Player) {
@@ -36,6 +48,7 @@ class VaultMenu(private val plugin: Diawars) {
         val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
         val ownClaim = claims.getClaimByOwner(player.uniqueId)
         val invitedClaims = claims.getClaimsInvitedTo(player.uniqueId)
+        val selectedClaim = selectedClaim(player)
 
         place(inv, layout, BUTTON_LIST, item(
             material = Material.CHEST,
@@ -43,8 +56,12 @@ class VaultMenu(private val plugin: Diawars) {
             glow = false,
         ))
 
-        populateActions(inv, layout, team, ownClaim)
-        populateStatus(inv, layout, ownClaim, invitedClaims)
+        populateActions(
+            inv, layout, team, ownClaim,
+            canManage = selectedClaim?.owner == player.uniqueId,
+            isMemberView = selectedClaim != null && selectedClaim.owner != player.uniqueId,
+        )
+        populateStatus(inv, layout, player, selectedClaim, invitedClaims)
     }
 
     private fun populateActions(
@@ -52,8 +69,17 @@ class VaultMenu(private val plugin: Diawars) {
         layout: MenuLayout,
         team: Team?,
         ownClaim: VaultClaim?,
+        canManage: Boolean,
+        isMemberView: Boolean,
     ) {
-        if (ownClaim != null) {
+        if (isMemberView) {
+            place(inv, layout, BUTTON_CLAIM, actionItem(
+                enabled = false,
+                material = Material.BARRIER,
+                name = "<red><bold>Vault freigeben</bold></red>",
+                lore = listOf(mm("<gray>Nur der Besitzer kann dieses Vault freigeben</gray>")),
+            ))
+        } else if (ownClaim != null) {
             place(inv, layout, BUTTON_CLAIM, item(
                 material = Material.BARRIER,
                 name = mm("<red><bold>Vault freigeben</bold></red>"),
@@ -77,7 +103,7 @@ class VaultMenu(private val plugin: Diawars) {
             ))
         }
 
-        val canInvite = ownClaim != null
+        val canInvite = canManage
         place(inv, layout, BUTTON_INVITE, actionItem(
             enabled = canInvite,
             material = Material.PLAYER_HEAD,
@@ -86,10 +112,10 @@ class VaultMenu(private val plugin: Diawars) {
                 mm("<gray>Lädt ein Teammitglied zu deinem Vault ein</gray>"),
                 mm(""),
                 mm("<yellow>Klicken zur Eingabe</yellow>"),
-            ) else listOf(mm("<dark_gray>Du hast kein Vault beansprucht</dark_gray>")),
+            ) else listOf(mm("<dark_gray>${if (isMemberView) "Nur der Besitzer kann Spieler einladen" else "Du hast kein Vault beansprucht"}</dark_gray>")),
         ))
 
-        val canBan = ownClaim != null && ownClaim.invited.isNotEmpty()
+        val canBan = canManage && ownClaim?.invited?.isNotEmpty() == true
         place(inv, layout, BUTTON_BAN, actionItem(
             enabled = canBan,
             material = Material.IRON_BARS,
@@ -98,30 +124,47 @@ class VaultMenu(private val plugin: Diawars) {
                 mm("<gray>Entfernt einen eingeladenen Spieler</gray>"),
                 mm(""),
                 mm("<yellow>Klicken zur Eingabe</yellow>"),
-            ) else listOf(mm("<dark_gray>Niemand ist eingeladen</dark_gray>")),
+            ) else listOf(mm("<dark_gray>${if (isMemberView) "Nur der Besitzer kann Spieler entfernen" else "Niemand ist eingeladen"}</dark_gray>")),
+        ))
+
+        place(inv, layout, BUTTON_LEAVE, actionItem(
+            enabled = isMemberView,
+            material = Material.OAK_DOOR,
+            name = "<red><bold>Vault verlassen</bold></red>",
+            lore = if (isMemberView) listOf(
+                mm("<gray>Verlässt dieses eingeladene Vault</gray>"),
+                mm(""),
+                mm("<yellow>Klicken zum Verlassen</yellow>"),
+            ) else listOf(mm("<dark_gray>Nur bei eingeladenen Vaults verfügbar</dark_gray>")),
         ))
     }
 
     private fun populateStatus(
         inv: Inventory,
         layout: MenuLayout,
-        ownClaim: VaultClaim?,
+        player: Player,
+        selectedClaim: VaultClaim?,
         invitedClaims: List<VaultClaim>,
     ) {
         val diamonds = plugin.store.vaultDiamondStore
         val lore = mutableListOf<net.kyori.adventure.text.Component>()
 
-        if (ownClaim != null) {
-            val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
-            val vaultDiamonds = diamonds.getVaultCount(ownClaim.vaultId)
-            val invitedNames = ownClaim.invited.map { PlayerNameCache.nameOf(it) }
+        if (selectedClaim != null) {
+            val vault = plugin.vaultManager.getVaultById(selectedClaim.vaultId)
+            val vaultName = selectedClaim.displayName.ifBlank { vault?.displayName ?: selectedClaim.vaultId }
+            val vaultDiamonds = diamonds.getVaultCount(selectedClaim.vaultId)
+            val isOwner = selectedClaim.owner == player.uniqueId
 
-            lore += mm("<gray>Dein Vault: </gray><gold>$vaultName</gold>")
+            if (isOwner) {
+                lore += mm("<gray>Dein Vault: </gray><gold>$vaultName</gold>")
+            } else {
+                lore += mm("<gray>Vault von </gray><yellow>${PlayerNameCache.nameOf(selectedClaim.owner)}</yellow><gray>: </gray><gold>$vaultName</gold>")
+            }
             lore += mm("<gray>Diamanten: </gray><aqua>$vaultDiamonds</aqua>")
-            lore += mm(
-                if (invitedNames.isEmpty()) "<gray>Eingeladen: </gray><dark_gray>Niemand</dark_gray>"
-                else "<gray>Eingeladen: </gray><white>${invitedNames.joinToString(", ")}</white>"
-            )
+            // The owner always heads the player list, also in their own vault.
+            val memberNames = listOf(PlayerNameCache.nameOf(selectedClaim.owner) + " (Besitzer)") +
+                selectedClaim.invited.filter { it != selectedClaim.owner }.map { PlayerNameCache.nameOf(it) }
+            lore += mm("<gray>Mitnutzer: </gray><white>${memberNames.joinToString(", ")}</white>")
         } else {
             lore += mm("<gray>Du hast kein Vault beansprucht</gray>")
         }
@@ -147,20 +190,53 @@ class VaultMenu(private val plugin: Diawars) {
         when (layout(player).visibleButtonAt(slot)) {
             BUTTON_LIST -> plugin.menuManager.openVaultListMenu(player)
 
-            BUTTON_CLAIM -> handleClaim(player, inv)
+            BUTTON_CLAIM -> {
+                val viewing = selectedClaim(player)
+                if (viewing != null && viewing.owner != player.uniqueId) {
+                    // Invited vault: nothing to claim/unclaim here — back to the chooser.
+                    if (plugin.menu.vaultSelectMenu.needsSelection(player)) {
+                        plugin.menuManager.openVaultSelectMenu(player)
+                    }
+                    return
+                }
+                handleClaim(player, inv)
+            }
 
             BUTTON_INVITE -> {
-                val claims = plugin.store.vaultClaimStore
-                if (claims.getClaimByOwner(player.uniqueId) == null) return
+                if (selectedClaim(player)?.owner != player.uniqueId) return
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_INVITE)
             }
 
             BUTTON_BAN -> {
-                val claims = plugin.store.vaultClaimStore
-                val claim = claims.getClaimByOwner(player.uniqueId) ?: return
-                if (claim.invited.isEmpty()) return
+                val claim = selectedClaim(player) ?: return
+                if (claim.owner != player.uniqueId || claim.invited.isEmpty()) return
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.VAULT_BAN)
             }
+
+            BUTTON_LEAVE -> handleLeave(player, inv)
+        }
+    }
+
+    private fun handleLeave(player: Player, inv: Inventory) {
+        val viewing = selectedClaim(player) ?: return
+        if (viewing.owner == player.uniqueId || player.uniqueId !in viewing.invited) return
+        val vault = plugin.vaultManager.getVaultById(viewing.vaultId)
+        val name = viewing.displayName.ifBlank { vault?.displayName ?: viewing.vaultId }
+        val ownerId = viewing.owner
+        plugin.store.vaultClaimStore.leave(viewing.vaultId, player.uniqueId)
+        player.sendMessage(mm("<yellow>Du hast das Vault <gold>${escape(name)}</gold> verlassen.</yellow>"))
+        plugin.messageManager.sendOrQueue(
+            ownerId,
+            "<yellow><yellow>${escape(player.name)}</yellow> hat dein Vault <gold>${escape(name)}</gold> verlassen.</yellow>",
+            true,
+            player,
+        )
+        val remaining = plugin.menu.vaultSelectMenu.accessibleClaims(player)
+        plugin.menu.vaultSelectMenu.select(player, remaining.singleOrNull()?.first?.vaultId ?: "")
+        if (plugin.menu.vaultSelectMenu.needsSelection(player)) {
+            plugin.menuManager.openVaultSelectMenu(player)
+        } else {
+            populateVaultMenu(inv, player)
         }
     }
 
@@ -184,25 +260,42 @@ class VaultMenu(private val plugin: Diawars) {
             return
         }
 
+        claimNearby(player)?.let { vaultId ->
+            plugin.menu.vaultSelectMenu.select(player, vaultId)
+            populateVaultMenu(inv, player)
+        }
+    }
+
+    /** Claims the nearby free vault for the player; returns its id, or null (reason already messaged). */
+    fun claimNearby(player: Player): String? {
+        val claims = plugin.store.vaultClaimStore
+        val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
+        if (team == null) {
+            player.sendMessage(mm("<red>Du bist in keinem Team!</red>"))
+            return null
+        }
+        if (claims.hasClaimedAnyVault(player.uniqueId)) {
+            player.sendMessage(mm("<red>Du hast bereits einen Vault beansprucht!</red>"))
+            return null
+        }
         val vault = plugin.vaultManager.findNearbyVault(player.location)
         if (vault == null) {
             player.sendMessage(mm("<red>Du musst in der Nähe eines Vaults stehen um es zu beanspruchen!</red>"))
-            return
+            return null
         }
         if (vault.team != team) {
             player.sendMessage(mm("<red>Dieses Vault gehört nicht deinem Team!</red>"))
-            return
+            return null
         }
         val existingClaim = claims.getClaim(vault.id)
         if (existingClaim != null) {
             val owner = PlayerNameCache.nameOf(existingClaim.owner)
-            player.sendMessage(mm("<red>Dieses Vault wurde bereits von <gold>$owner</gold> beansprucht!</red>"))
-            return
+            player.sendMessage(mm("<red>Dieses Vault wurde bereits von <yellow>$owner</yellow> beansprucht!</red>"))
+            return null
         }
-
         claims.claim(vault.id, player.uniqueId)
         player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${vault.displayName}</gold> beansprucht!</green>"))
-        populateVaultMenu(inv, player)
+        return vault.id
     }
 
     private fun actionItem(

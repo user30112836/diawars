@@ -11,6 +11,8 @@ data class VaultClaim(
     val vaultId: String,
     val owner: UUID,
     val invited: MutableSet<UUID> = mutableSetOf(),
+    /** Player-chosen name shown in the client vault menu; empty means vaults.yml name. */
+    val displayName: String = "",
 )
 
 class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
@@ -58,6 +60,22 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
         saveImmediately()
     }
 
+    /** An invited player gives up their own access to someone else's vault. */
+    fun leave(vaultId: String, playerId: UUID) {
+        claimsByVault[vaultId]?.invited?.remove(playerId)
+        dirty.touch(vaultId)
+        saveImmediately()
+    }
+
+    fun rename(vaultId: String, displayName: String) {
+        val current = claimsByVault[vaultId] ?: return
+        val updated = current.copy(displayName = displayName)
+        claimsByVault[vaultId] = updated
+        claimByOwner[updated.owner] = updated
+        dirty.touch(vaultId)
+        saveImmediately()
+    }
+
     fun canPlace(vaultId: String, playerId: UUID): Boolean {
         val claim = claimsByVault[vaultId] ?: return false
         return claim.owner == playerId || playerId in claim.invited
@@ -67,7 +85,7 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
         claimsByVault.clear()
         claimByOwner.clear()
         connection.createStatement().use { statement ->
-            statement.executeQuery("SELECT vault, owner, invited FROM vault_claims").use { rs ->
+            statement.executeQuery("SELECT vault, owner, invited, display_name FROM vault_claims").use { rs ->
                 while (rs.next()) {
                     try {
                         val vaultId = rs.getString("vault")
@@ -75,7 +93,8 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
                         val invited = JsonColumn.strings(rs.getString("invited"))
                             .mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
                             .toMutableSet()
-                        val claim = VaultClaim(vaultId, owner, invited)
+                        val displayName = rs.getString("display_name") ?: ""
+                        val claim = VaultClaim(vaultId, owner, invited, displayName)
                         claimsByVault[vaultId] = claim
                         claimByOwner[owner] = claim
                     } catch (e: Exception) {
@@ -94,12 +113,14 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
                 ops += SqlOp("DELETE FROM vault_claims WHERE vault = ?", listOf(vaultId))
             } else {
                 ops += SqlOp(
-                    "INSERT INTO vault_claims (vault, owner, invited) VALUES (?, ?, ?) " +
-                        "ON CONFLICT(vault) DO UPDATE SET owner = excluded.owner, invited = excluded.invited",
+                    "INSERT INTO vault_claims (vault, owner, invited, display_name) VALUES (?, ?, ?, ?) " +
+                        "ON CONFLICT(vault) DO UPDATE SET owner = excluded.owner, invited = excluded.invited, " +
+                        "display_name = excluded.display_name",
                     listOf(
                         vaultId,
                         claim.owner,
                         JsonColumn.encode(claim.invited.map { it.toString() }),
+                        claim.displayName,
                     ),
                 )
             }
@@ -116,8 +137,8 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
                 val invited = section.getStringList("invited")
                     .mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
                 ops += SqlOp(
-                    "INSERT INTO vault_claims (vault, owner, invited) VALUES (?, ?, ?)",
-                    listOf(vaultId, UUID.fromString(owner), JsonColumn.encode(invited.map { it.toString() })),
+                    "INSERT INTO vault_claims (vault, owner, invited, display_name) VALUES (?, ?, ?, ?)",
+                    listOf(vaultId, UUID.fromString(owner), JsonColumn.encode(invited.map { it.toString() }), ""),
                 )
             } catch (e: Exception) {
                 plugin.logger.warning("Could not import vault claim for $vaultId: ${e.message}")

@@ -38,6 +38,9 @@ class MenuListener(private val plugin: Diawars): Listener {
         MenuManager.TITLE_VAULT to { event, player, slot ->
             plugin.menu.vaultMenu.handleVaultClick(player, slot, event.inventory)
         },
+        MenuManager.TITLE_VAULT_SELECT to { event, player, slot ->
+            plugin.menu.vaultSelectMenu.handleVaultSelectClick(player, slot, event.inventory)
+        },
         MenuManager.TITLE_VAULT_LIST to { event, player, slot ->
             plugin.menu.vaultListMenu.handleVaultListClick(player, slot, event.inventory)
         },
@@ -93,6 +96,7 @@ class MenuListener(private val plugin: Diawars): Listener {
         plugin.menuManager.cleanupPlayer(playerId)
         plugin.menu.menuEditor.clear(playerId)
         plugin.menu.vaultListMenu.clearCache(playerId)
+        plugin.menu.vaultSelectMenu.clearCache(playerId)
         plugin.menu.eventMenu.clearCache(playerId)
         plugin.menu.imageMenu.clearCache(playerId)
         runCatching { plugin.menuGuiManager.clearPlayer(playerId) }

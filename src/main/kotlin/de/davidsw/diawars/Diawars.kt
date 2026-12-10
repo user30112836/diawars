@@ -84,6 +84,7 @@ import de.davidsw.diawars.menu.SettingsMenu
 import de.davidsw.diawars.menu.TogglesMenu
 import de.davidsw.diawars.menu.VaultListMenu
 import de.davidsw.diawars.menu.VaultMenu
+import de.davidsw.diawars.menu.VaultSelectMenu
 import de.davidsw.diawars.stores.BorderPreferencesStore
 import de.davidsw.diawars.stores.BugStore
 import de.davidsw.diawars.stores.ClientInfoStore
@@ -126,6 +127,7 @@ data class Menu(
     var eventMenu: EventMenu,
     var eventConfigMenu: EventConfigMenu,
     var vaultMenu: VaultMenu,
+    var vaultSelectMenu: VaultSelectMenu,
     var vaultListMenu: VaultListMenu,
     var imageMenu: ImageMenu,
     var menuEditor: MenuEditorMenu,
@@ -295,6 +297,7 @@ class Diawars : JavaPlugin() {
             eventMenu = EventMenu(this),
             eventConfigMenu = EventConfigMenu(this),
             vaultMenu = VaultMenu(this),
+            vaultSelectMenu = VaultSelectMenu(this),
             vaultListMenu = VaultListMenu(this),
             imageMenu = ImageMenu(this),
             menuEditor = MenuEditorMenu(this),

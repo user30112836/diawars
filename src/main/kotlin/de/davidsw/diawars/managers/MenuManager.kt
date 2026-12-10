@@ -26,6 +26,7 @@ class MenuManager(private val plugin: Diawars) {
         val TITLE_EVENT = mm("<green>Events</green>")
         val TITLE_EVENT_CONFIG = mm("<green>Event-Konfiguration</green>")
         val TITLE_VAULT = mm("<green>Vault-Verwaltung</green>")
+        val TITLE_VAULT_SELECT = mm("<green>Vault auswählen</green>")
         val TITLE_VAULT_LIST = mm("<green>Vault-Liste</green>")
         val TITLE_IMAGE = mm("<green>Bilder</green>")
         val TITLE_MENU_EDITOR = mm("<green>Menü bearbeiten</green>")
@@ -74,9 +75,26 @@ class MenuManager(private val plugin: Diawars) {
         startUpdater({ plugin.menu.eventConfigMenu.populateEventConfigMenu(inv, player) }, player)
     }
 
+    /** Opens the vault menu, or the chooser first whenever an invitation exists. */
     fun openVaultMenu(player: Player, memorize: Boolean = true) {
+        if (plugin.menu.vaultSelectMenu.needsSelection(player)) {
+            openVaultSelectMenu(player, memorize)
+            return
+        }
         val inv = openMenuInv(player, TITLE_VAULT, memorize)
         startUpdater({ plugin.menu.vaultMenu.populateVaultMenu(inv, player) }, player)
+    }
+
+    /** Opens the vault menu for a vault picked in the chooser ("" = default/claim). */
+    fun openVaultMenuSelected(player: Player, vaultId: String, memorize: Boolean = true) {
+        plugin.menu.vaultSelectMenu.select(player, vaultId)
+        val inv = openMenuInv(player, TITLE_VAULT, memorize)
+        startUpdater({ plugin.menu.vaultMenu.populateVaultMenu(inv, player) }, player)
+    }
+
+    fun openVaultSelectMenu(player: Player, memorize: Boolean = true) {
+        val inv = openMenuInv(player, TITLE_VAULT_SELECT, memorize)
+        startUpdater({ plugin.menu.vaultSelectMenu.populateVaultSelectMenu(inv, player) }, player)
     }
 
     fun openVaultListMenu(player: Player, memorize: Boolean = true) {
@@ -195,7 +213,8 @@ class MenuManager(private val plugin: Diawars) {
             TITLE_TOGGLES -> openTogglesMenu(player, false)
             TITLE_EVENT -> openEventMenu(player, false)
             TITLE_EVENT_CONFIG -> openEventConfigMenu(player, false)
-            TITLE_VAULT -> openVaultMenu(player, false)
+            TITLE_VAULT -> openVaultMenuSelected(player, plugin.menu.vaultSelectMenu.selected(player) ?: "", false)
+            TITLE_VAULT_SELECT -> openVaultSelectMenu(player, false)
             TITLE_VAULT_LIST -> openVaultListMenu(player, false)
             TITLE_IMAGE -> openImageMenu(player, false)
             else -> {}
@@ -221,7 +240,8 @@ class MenuManager(private val plugin: Diawars) {
             TITLE_TOGGLES -> openTogglesMenu(player, false)
             TITLE_EVENT -> openEventMenu(player, false)
             TITLE_EVENT_CONFIG -> openEventConfigMenu(player, false)
-            TITLE_VAULT -> openVaultMenu(player, false)
+            TITLE_VAULT -> openVaultMenuSelected(player, plugin.menu.vaultSelectMenu.selected(player) ?: "", false)
+            TITLE_VAULT_SELECT -> openVaultSelectMenu(player, false)
             TITLE_VAULT_LIST -> openVaultListMenu(player, false)
             TITLE_IMAGE -> openImageMenu(player, false)
             else -> {}
