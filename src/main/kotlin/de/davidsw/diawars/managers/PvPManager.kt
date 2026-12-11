@@ -115,7 +115,7 @@ class PvPManager(private val plugin: Diawars) {
                         val minutes = floor(timeLeft.toDouble() / 60).toInt()
                         val seconds = (timeLeft % 60)
                         val timeText = if (minutes != 0) "${minutes}:${if (seconds < 10) "0${seconds}" else seconds.toString()}" else seconds.toString()
-                        player.sendActionBar(mm("<yellow>Du bist in einem Kampf für ${timeText}</yellow><red><bold>Nicht ausloggen!</bold></red>"))
+                        player.sendActionBar(mm("<yellow>Du bist in einem Kampf für ${timeText}</yellow> <gray>|</gray> <red><bold>Nicht ausloggen!</bold></red>"))
                     } else {
                         player.sendActionBar(mm("<green>PvP aktiviert</green>"))
                     }
