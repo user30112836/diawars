@@ -346,6 +346,9 @@ class Diawars : JavaPlugin() {
 
         server.messenger.registerIncomingPluginChannel(this, ClientInfoListener.CHANNEL, ClientInfoListener(this))
         server.messenger.registerIncomingPluginChannel(this, HandshakeListener.CHANNEL, HandshakeListener(this))
+        // Client-reported local input for AFK detection (newer mods only;
+        // everyone else keeps the legacy server-side detection).
+        server.messenger.registerIncomingPluginChannel(this, AfkActivityListener.CHANNEL, AfkActivityListener(this))
         server.messenger.registerIncomingPluginChannel(this, ImageListener.CHANNEL, ImageListener(this))
         server.messenger.registerIncomingPluginChannel(this, ImageListener.REQ_CHANNEL, ImageListener(this))
         server.messenger.registerIncomingPluginChannel(this, ImageListener.OFFER_CHANNEL, ImageListener(this))
