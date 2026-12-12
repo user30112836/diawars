@@ -503,6 +503,26 @@ class ImageManager(private val plugin: Diawars) {
                 "<red>Du hast bereits ein Bild mit dem Namen <yellow>$taken</yellow>! Die Aufteilung wurde abgebrochen — wähle einen anderen Namen.</red>")
             return
         }
+        // Split collision: a single image may not reuse the base name of an
+        // existing split group ("base (k)" parts), and a split part may not
+        // use a base that already exists as a single image — the gallery
+        // would show base and group side by side under the same name.
+        val existing = listImages(player.uniqueId)
+        val splitBase = names.firstNotNullOfOrNull { candidate ->
+            val part = SPLIT_PART_REGEX.matchEntire(candidate)
+            if (part != null) {
+                part.groupValues[1].takeIf { base -> existing.contains(base) }
+            } else {
+                candidate.takeIf { base ->
+                    existing.any { SPLIT_PART_REGEX.matchEntire(it)?.groupValues?.get(1) == base }
+                }
+            }
+        }
+        if (splitBase != null) {
+            sendCheckOk(player, false,
+                "<red>Der Name <yellow>$splitBase</yellow> ist bereits für ein aufgeteiltes Bild vergeben – wähle einen anderen Namen.</red>")
+            return
+        }
         if (rows > 0 && cols > 0 && rows * cols == names.size) {
             val patternBase = base?.trim()?.takeIf { isValidUploadNameBase(it) }
             if (patternBase != null) {
