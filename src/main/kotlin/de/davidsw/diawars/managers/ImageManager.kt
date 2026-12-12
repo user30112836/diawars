@@ -487,20 +487,20 @@ class ImageManager(private val plugin: Diawars) {
         }
         val invalid = names.firstOrNull { !isValidUploadName(it) }
         if (invalid != null) {
-            sendCheckOk(player, false, "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder.</red>")
+            sendCheckOk(player, false, "<red>Ungültiger Dateiname!</red>")
             return
         }
         val count = getImageCount(player.uniqueId)
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
         if (count + names.size > limit) {
             sendCheckOk(player, false,
-                "<red>Dein Bildlimit reicht nicht für die Aufteilung ($count von $limit belegt, Aufteilung braucht ${names.size})! Der Upload wurde abgebrochen.</red>")
+                "<red>Dein Bildlimit reicht nicht für die Aufteilung.</red>")
             return
         }
         val taken = names.firstOrNull { hasImage(player.uniqueId, it) }
         if (taken != null) {
             sendCheckOk(player, false,
-                "<red>Du hast bereits ein Bild mit dem Namen <yellow>$taken</yellow>! Die Aufteilung wurde abgebrochen — wähle einen anderen Namen.</red>")
+                "<red>Du hast bereits ein Bild mit dem Namen <yellow>$taken</yellow>!</red>")
             return
         }
         // Split collision: a single image may not reuse the base name of an
@@ -523,7 +523,7 @@ class ImageManager(private val plugin: Diawars) {
         }
         if (splitBase != null) {
             sendCheckOk(player, false,
-                "<red>Der Name <yellow>$splitBase</yellow> ist bereits für ein aufgeteiltes Bild vergeben – wähle einen anderen Namen.</red>")
+                "<red>Du hast bereits ein Bild mit dem Namen <yellow>$splitBase</yellow>!</red>")
             return
         }
         if (rows > 0 && cols > 0 && rows * cols == names.size) {
@@ -574,30 +574,30 @@ class ImageManager(private val plugin: Diawars) {
         }
         if (!isValidUploadName(file)) {
             sendAccept(player, file, false, null,
-                "<red>Ungültiger Dateiname! Erlaubt sind Buchstaben, Zahlen sowie . _ - und Leerzeichen (max. 32 Zeichen). Klammern sind reserviert für aufgeteilte Bilder; \"all\" ist reserviert.</red>")
+                "<red>Ungültiger Dateiname!</red>")
             return
         }
         if (bytes < 1 || bytes > MAX_UPLOAD_BYTES || total < 1 || total > MAX_NEGOTIATED_PARTS ||
             total.toLong() != expectedParts(bytes)
         ) {
             sendAccept(player, file, false, null,
-                "<red>Ungültige Bildgröße (max. ${MAX_UPLOAD_BYTES / 1024 / 1024} MB, Teile passen nicht zur Größe)!</red>")
+                "<red>Ungültige Bildgröße (max. ${MAX_UPLOAD_BYTES / 1024 / 1024} MB)!</red>")
             return
         }
         if (hash != null && !hash.matches(Regex("[0-9a-fA-F]{64}"))) {
-            sendAccept(player, file, false, null, "<red>Ungültige Bilddaten (Hash)!</red>")
+            sendAccept(player, file, false, null, "<red>Ungültige Bilddaten!</red>")
             return
         }
         val count = getImageCount(player.uniqueId)
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
         if (count >= limit) {
             sendAccept(player, file, false, null,
-                "<red>Dein Bildlimit ist erreicht ($count/$limit)! Bitte einen Admin um eine Erhöhung.</red>")
+                "<red>Dein Bildlimit ist erreicht! Bitte einen Admin um eine Erhöhung.</red>")
             return
         }
         if (hasImage(player.uniqueId, file)) {
             sendAccept(player, file, false, null,
-                "<red>Du hast bereits ein Bild mit diesem Namen! Wähle einen anderen Dateinamen.</red>")
+                "<red>Du hast bereits ein Bild mit diesem Namen!</red>")
             return
         }
 
@@ -697,11 +697,11 @@ class ImageManager(private val plugin: Diawars) {
         val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
         if (count >= limit) {
             deleteSessionFiles(player.uniqueId, session)
-            return Result.Error("<red>Dein Bildlimit ist erreicht ($count/$limit)! Bitte einen Admin um eine Erhöhung.</red>")
+            return Result.Error("<red>Dein Bildlimit ist erreicht! Bitte einen Admin um eine Erhöhung.</red>")
         }
         if (hasImage(player.uniqueId, file)) {
             deleteSessionFiles(player.uniqueId, session)
-            return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen! Wähle einen anderen Dateinamen.</red>")
+            return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen!</red>")
         }
 
         val negotiated = session.bytesExpected >= 0
@@ -751,7 +751,7 @@ class ImageManager(private val plugin: Diawars) {
             val target = imageFile(player.uniqueId, file)
             // Re-check after decode (TOCTOU-safe enough for this use case).
             if (target.exists()) {
-                return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen! Wähle einen anderen Dateinamen.</red>")
+                return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen!</red>")
             }
             // Full resolution is stored as-is; the 128x128 map thumbnail is
             // derived so vanilla maps (and Bedrock via Geyser) keep working.

@@ -382,9 +382,9 @@ class ReportManager(private val plugin: Diawars) {
 
             bytes < 1 || bytes > ImageManager.MAX_UPLOAD_BYTES || total < 1 ||
                     total > ImageManager.MAX_NEGOTIATED_PARTS || total.toLong() != ImageManager.expectedParts(bytes) ->
-                "Ungültige Bildgröße (max. ${ImageManager.MAX_UPLOAD_BYTES / 1024 / 1024} MB, Teile passen nicht zur Größe)!"
+                "Ungültige Bildgröße (max. ${ImageManager.MAX_UPLOAD_BYTES / 1024 / 1024} MB)!"
 
-            hash != null && !hash.matches(Regex("[0-9a-fA-F]{64}")) -> "Ungültige Bilddaten (Hash)!"
+            hash != null && !hash.matches(Regex("[0-9a-fA-F]{64}")) -> "Ungültige Bilddaten!"
 
             synchronized(sessionLock) { sessions[player.uniqueId] != null } -> "Bereits ein Upload aktiv, bitte warten."
 
