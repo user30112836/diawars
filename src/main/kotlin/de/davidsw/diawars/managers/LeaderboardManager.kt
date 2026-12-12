@@ -247,10 +247,25 @@ class LeaderboardManager(private val plugin: Diawars) {
 
     fun formatValue(category: LeaderboardCategory, value: Int): String =
         if (category == LeaderboardCategory.PLAYTIME) {
-            plugin.playtimeManager.formatDuration(value * 1000L)
+            formatDurationCompact(value.toLong())
         } else {
             value.toString()
         }
+
+    /** Compact duration ("5h", "1h 30m", "45s"): zero components are omitted entirely. */
+    fun formatDurationCompact(totalSeconds: Long): String {
+        val seconds = totalSeconds.coerceAtLeast(0)
+        val parts = mutableListOf<String>()
+        val days = seconds / 86_400
+        val hours = (seconds % 86_400) / 3_600
+        val minutes = (seconds % 3_600) / 60
+        val rest = seconds % 60
+        if (days > 0) parts += "${days}d"
+        if (hours > 0) parts += "${hours}h"
+        if (minutes > 0) parts += "${minutes}m"
+        if (rest > 0 || parts.isEmpty()) parts += "${rest}s"
+        return parts.joinToString(" ")
+    }
 
     fun playerName(player: UUID): String = PlayerNameCache.nameOf(player)
 

@@ -843,7 +843,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                     val per = period ?: LeaderboardPeriod.DAY
                     sb.append("\n<gray>Tode-Mindestspielzeit: Tag ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.DAY).toInt())}" +
                         " · Woche ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.WEEK).toInt())}" +
-                        " · Monat ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.MONTH).toInt())} (ohne AFK)</gray>")
+                        " · Unbegrenzt ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.MONTH).toInt())} (ohne AFK)</gray>")
                 }
                 sender.sendMessage(mm(sb.toString()))
             }
@@ -926,9 +926,9 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "newseason" -> {
                 if (manager.newSeason(sender.name)) {
-                    sender.sendMessage(mm("<green>✓ Neue Monats-Saison gestartet – die Monats-Bestenliste zählt ab heute neu.</green>"))
+                    sender.sendMessage(mm("<green>✓ Neue Saison gestartet – die Unbegrenzt-Bestenliste zählt ab heute neu.</green>"))
                 } else {
-                    sender.sendMessage(mm("<red>Der Monat läuft noch. Erst mit <yellow>/admin leaderboard finishmonth</yellow> beenden.</red>"))
+                    sender.sendMessage(mm("<red>Die Unbegrenzt-Runde läuft noch. Erst mit <yellow>/admin leaderboard finishmonth</yellow> beenden.</red>"))
                 }
             }
 
@@ -960,15 +960,15 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
     private fun finishMonthMessage(sender: CommandSender, outcome: LeaderboardManager.PayoutOutcome) {
         when (outcome) {
             LeaderboardManager.PayoutOutcome.PAID ->
-                sender.sendMessage(mm("<green>✓ Monats-Bestenliste beendet und Preise ausgezahlt. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</green>"))
+                sender.sendMessage(mm("<green>✓ Unbegrenzt-Bestenliste beendet und Preise ausgezahlt. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</green>"))
             LeaderboardManager.PayoutOutcome.CANCELLED ->
-                sender.sendMessage(mm("<yellow>Monats-Bestenliste beendet. Angehaltete Kategorien erhielten keine Preise, laufende wurden ausgezahlt.</yellow>"))
+                sender.sendMessage(mm("<yellow>Unbegrenzt-Bestenliste beendet. Angehaltete Kategorien erhielten keine Preise, laufende wurden ausgezahlt.</yellow>"))
             LeaderboardManager.PayoutOutcome.ALREADY_DONE ->
-                sender.sendMessage(mm("<yellow>Die Monats-Saison ist schon beendet. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</yellow>"))
+                sender.sendMessage(mm("<yellow>Die Saison ist schon beendet. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</yellow>"))
             LeaderboardManager.PayoutOutcome.EMPTY ->
-                sender.sendMessage(mm("<yellow>Monats-Bestenliste beendet – keine Preisträger.</yellow>"))
+                sender.sendMessage(mm("<yellow>Unbegrenzt-Bestenliste beendet – keine Preisträger.</yellow>"))
             LeaderboardManager.PayoutOutcome.STOPPED ->
-                sender.sendMessage(mm("<red>Monat ist angehalten – keine Auszahlung.</red>"))
+                sender.sendMessage(mm("<red>Unbegrenzt ist angehalten – keine Auszahlung.</red>"))
         }
     }
 
@@ -983,10 +983,10 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin leaderboard setprizes <kategorie> <day|week|month> <platz1> <platz2> <platz3></yellow><gray> - Alle drei Preise einer Kategorie setzen (Admin-GUI)</gray>
                 <yellow>/admin leaderboard stop <day|week|month> [kategorie|all]</yellow><gray> - Laufende Runde anhalten: keine Preise, Neustart zur nächsten Frist</gray>
                 <yellow>/admin leaderboard paynow <day|week|month> [kategorie|all]</yellow><gray> - Runde sofort auszahlen und beenden</gray>
-                <yellow>/admin leaderboard finishmonth</yellow><gray> - Monat (Saison) jetzt beenden und auszahlen</gray>
-                <yellow>/admin leaderboard newseason</yellow><gray> - Neue Monats-Saison starten (nur nach finishmonth)</gray>
+                <yellow>/admin leaderboard finishmonth</yellow><gray> - Unbegrenzt (Saison) jetzt beenden und auszahlen</gray>
+                <yellow>/admin leaderboard newseason</yellow><gray> - Neue Saison starten (nur nach finishmonth)</gray>
                 <yellow>/admin leaderboard list <kategorie> <day|week|month> [anzahl]</yellow><gray> - Aktuelle Rangliste anzeigen</gray>
-                <gray>Kategorien: advancements, playtime, kills, deaths. Tag/Woche zahlen automatisch zur Frist aus, der Monat nur manuell.</gray>
+                <gray>Kategorien: advancements, playtime, kills, deaths. Tag/Woche zahlen automatisch zur Frist aus, Unbegrenzt nur manuell.</gray>
                 """.trimIndent(),
             ),
         )
@@ -1621,7 +1621,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin pvp <spieler|all> <on|off></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
                 <yellow>/admin countdown start [dauer]|at <zeit>|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
-                <yellow>/admin leaderboard status|prizes|prize|setprizes|stop|paynow|finishmonth|newseason|list</yellow><gray> - Bestenlisten-Preise (leaderboards.yml), Runden anhalten/auszahlen, Monat beenden</gray>
+                <yellow>/admin leaderboard status|prizes|prize|setprizes|stop|paynow|finishmonth|newseason|list</yellow><gray> - Bestenlisten-Preise (leaderboards.yml), Runden anhalten/auszahlen, Unbegrenzt beenden</gray>
                 <yellow>/admin msg <spieler|team-a|team-b|all> <nachricht></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit <inc|dec> <spieler></yellow><gray> - Bildlimit ändern</gray>
                 <yellow>/admin image list [spieler]</yellow><gray> - Bilder-Übersicht</gray>

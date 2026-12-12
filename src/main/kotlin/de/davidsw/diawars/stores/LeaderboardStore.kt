@@ -33,7 +33,7 @@ enum class LeaderboardCategory(val key: String, val label: String, val lessIsBet
 enum class LeaderboardPeriod(val key: String, val label: String) {
     DAY("day", "Tag"),
     WEEK("week", "Woche"),
-    MONTH("month", "Monat");
+    MONTH("month", "Unbegrenzt");
 
     companion object {
         fun fromKey(key: String?): LeaderboardPeriod? =
@@ -42,7 +42,7 @@ enum class LeaderboardPeriod(val key: String, val label: String) {
         fun fromInput(input: String?): LeaderboardPeriod? = when (input?.lowercase()) {
             "day", "tag", "daily", "taeglich", "täglich" -> DAY
             "week", "woche", "weekly", "woechentlich", "wöchentlich" -> WEEK
-            "month", "monat", "monthly", "monatlich" -> MONTH
+            "month", "monat", "monthly", "monatlich", "unbegrenzt", "unlimited" -> MONTH
             else -> fromKey(input)
         }
     }
