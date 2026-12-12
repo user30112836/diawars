@@ -11,6 +11,8 @@ data class BugReport(
     val reporter: UUID,
     val description: String,
     val reportedAt: Long,
+    /** True once a screenshot was attached via the client mod. */
+    var shot: Boolean = false,
     var resolved: Boolean = false,
 )
 
@@ -32,6 +34,8 @@ class BugStore(plugin: Diawars) : SqlStore(plugin, "bugs") {
         load()
     }
 
+    fun get(id: String): BugReport? = cache[id]
+
     fun getUnresolved(): List<BugReport> = cache.values.filter { !it.resolved }.sortedBy { it.reportedAt }
 
     fun addBug(reporter: UUID, description: String): BugReport {
@@ -43,6 +47,15 @@ class BugStore(plugin: Diawars) : SqlStore(plugin, "bugs") {
         touch(id)
         flushNow()
         return bug
+    }
+
+    fun setShot(id: String): Boolean {
+        val bug = cache[id] ?: return false
+        if (bug.shot) return false
+        bug.shot = true
+        touch(id)
+        flushNow()
+        return true
     }
 
     fun resolve(id: String): Boolean {
@@ -79,7 +92,7 @@ class BugStore(plugin: Diawars) : SqlStore(plugin, "bugs") {
         cache.clear()
         connection.createStatement().use { statement ->
             statement.executeQuery(
-                "SELECT id, reporter, description, reported_at, resolved FROM bugs",
+                "SELECT id, reporter, description, reported_at, shot, resolved FROM bugs",
             ).use { rs ->
                 while (rs.next()) {
                     try {
@@ -89,6 +102,7 @@ class BugStore(plugin: Diawars) : SqlStore(plugin, "bugs") {
                             reporter = UUID.fromString(rs.getString("reporter")),
                             description = rs.getString("description") ?: "",
                             reportedAt = rs.getLong("reported_at"),
+                            shot = rs.getInt("shot") != 0,
                             resolved = rs.getInt("resolved") != 0,
                         )
                     } catch (e: Exception) {
@@ -111,12 +125,12 @@ class BugStore(plugin: Diawars) : SqlStore(plugin, "bugs") {
                     ops += SqlOp("DELETE FROM bugs WHERE id = ?", listOf(id))
                 } else {
                     ops += SqlOp(
-                        "INSERT INTO bugs (id, reporter, description, reported_at, resolved) " +
-                            "VALUES (?, ?, ?, ?, ?) " +
+                        "INSERT INTO bugs (id, reporter, description, reported_at, shot, resolved) " +
+                            "VALUES (?, ?, ?, ?, ?, ?) " +
                             "ON CONFLICT(id) DO UPDATE SET reporter = excluded.reporter, " +
                             "description = excluded.description, reported_at = excluded.reported_at, " +
-                            "resolved = excluded.resolved",
-                        listOf(id, bug.reporter, bug.description, bug.reportedAt, bug.resolved),
+                            "shot = excluded.shot, resolved = excluded.resolved",
+                        listOf(id, bug.reporter, bug.description, bug.reportedAt, bug.shot, bug.resolved),
                     )
                 }
             }

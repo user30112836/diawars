@@ -218,6 +218,14 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 respondBug(sender, plugin.bugManager.resolveBug(args[1]))
             }
 
+            "shot" -> {
+                if (args.size < 2) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin bug shot <id></red>"))
+                    return
+                }
+                respondBug(sender, plugin.bugManager.giveShotMap(sender, args[1]))
+            }
+
             else -> sendBugHelp(sender)
         }
     }
@@ -235,6 +243,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Bug-Administration ===</gold>
                 <yellow>/admin bug list</yellow><gray> - Offene Bugs auflisten</gray>
+                <yellow>/admin bug shot <id></yellow><gray> - Screenshot-Karte erhalten</gray>
                 <yellow>/admin bug resolve <id></yellow><gray> - Bug als behoben markieren</gray>
                 """.trimIndent(),
             ),
@@ -1604,6 +1613,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin inv enderchest <spieler> [event-id]</yellow><gray> - Enderkiste</gray>
                 <yellow>/admin log [anzahl]</yellow><gray> - Diamond-Log anzeigen</gray>
                 <yellow>/admin bug list</yellow><gray> - Offene Bugs auflisten</gray>
+                <yellow>/admin bug shot <id></yellow><gray> - Screenshot-Karte erhalten</gray>
                 <yellow>/admin bug resolve <id></yellow><gray> - Bug als behoben markieren</gray>
                 <yellow>/admin report list</yellow><gray> - Offene Reports auflisten</gray>
                 <yellow>/admin report view <id></yellow><gray> - Report-Details ansehen</gray>

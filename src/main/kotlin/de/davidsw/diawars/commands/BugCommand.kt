@@ -53,7 +53,7 @@ class BugCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter {
             mm(
                 """
                 <gold>=== Bug-Befehle ===</gold>
-                <yellow>/bug report <beschreibung></yellow><gray> - Einen Fehler melden</gray>
+                <yellow>/bug report <beschreibung></yellow><gray> - Einen Fehler melden (Screenshot wird automatisch angehängt, wenn möglich)</gray>
                 """.trimIndent(),
             ),
         )

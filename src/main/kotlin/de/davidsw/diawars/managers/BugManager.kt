@@ -1,34 +1,436 @@
 package de.davidsw.diawars.managers
 
+import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.listeners.ImageListener
+import de.davidsw.diawars.stores.BugReport
+import de.davidsw.diawars.util.BedrockUtil
+import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
-import org.bukkit.Bukkit.getOfflinePlayer
+import org.bukkit.Bukkit
+import org.bukkit.Material
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.MapMeta
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.Base64
+import java.util.UUID
+import javax.imageio.ImageIO
 
+/**
+ * Bug reports with an optional screenshot attachment (mirrors the player
+ * report flow in [ReportManager]).
+ *
+ * <p>Two submission paths:</p>
+ * <ul>
+ *   <li><b>Menu + client mod</b>: the "Bug melden" main-menu buttons ask the
+ *   mod to open the bug dialog ([DIALOG_CHANNEL], JSON: description cap). The
+ *   dialog collects the description plus a screenshot checkbox (pre-checked).
+ *   On submit the dialog sends everything to [SUBMIT_CHANNEL]; the server
+ *   creates the bug and requests the screenshot immediately when chosen.</li>
+ *   <li><b>Command line</b> ({@code /bug report <beschreibung>}, also the
+ *   fallback for Bedrock/outdated mods via [TextInputManager]): the
+ *   screenshot is always taken when the mod can do it.</li>
+ * </ul>
+ *
+ * <p>Screenshot upload reuses the regular chunked image pipeline tagged with
+ * the {@code bug} field (see [ImageListener]); the attachment is stored as a
+ * PNG BLOB in {@code bug_shots} instead of the gallery. Admins review with
+ * {@code /admin bug list|shot|resolve}; the screenshot is handed out as a map
+ * rendered by [ReportShotRenderer].</p>
+ */
 class BugManager(private val plugin: Diawars) {
+    companion object {
+        /** Server -> client signal asking the mod to capture a screenshot (shared with player reports). */
+        const val SHOT_CHANNEL = "diawars:screenshot"
+
+        /** Server -> client signal to open the bug dialog in the mod. */
+        const val DIALOG_CHANNEL = "diawars:bug_dialog"
+
+        /** Client -> server submit of a completed bug dialog. */
+        const val SUBMIT_CHANNEL = "diawars:bug_submit"
+
+        /** Upload-JSON field marking offer/chunks as a bug screenshot. */
+        const val BUG_FIELD = "bug"
+
+        /** Upper bound for the bug description (dialog field + dialog submit). */
+        const val MAX_DESCRIPTION_LENGTH = 240
+
+        /** Upload session timeout in millis (mirrors ReportManager). */
+        private const val SESSION_TIMEOUT_MILLIS = 120_000L
+    }
+
     private val store get() = plugin.store.bugStore
+
+    private val shotStore get() = plugin.store.bugShotStore
 
     sealed class Result {
         data class Success(val message: String): Result()
         data class Error(val message: String): Result()
     }
 
+    private class ShotSession(
+        val bugId: String,
+        val file: String,
+        val total: Int,
+        /** Announced byte count. */
+        val bytesExpected: Long,
+        /** Announced SHA-256 hex. */
+        val hashExpected: String?,
+    ) {
+        val received = mutableSetOf<Int>()
+        var lastUpdate = System.currentTimeMillis()
+    }
+
+    private val sessions = mutableMapOf<UUID, ShotSession>()
+    private val sessionLock = Any()
+
+    init {
+        // Orphaned part files from a crash never belong to a session again.
+        try {
+            tmpRoot().deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // files
+    // ------------------------------------------------------------------
+
+    private fun tmpRoot(): File = File(File(plugin.dataFolder, "bugs"), ".tmp")
+
+    private fun tmpDir(playerId: UUID, file: String): File = File(File(tmpRoot(), playerId.toString()), file)
+
+    private fun deleteSessionFiles(playerId: UUID, session: ShotSession) {
+        try {
+            tmpDir(playerId, session.file).deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Raw screenshot PNG for the admin mod viewer (see ImageManager
+     * requestAdminBugShot). Ids come from the admin channel, so they are
+     * strictly validated: bug-id charset only and no path tricks.
+     */
+    fun shotBytes(id: String): ByteArray? = shotStore.load(id)
+
+    /** Decoded 128x128 preview of the attached screenshot for map rendering. */
+    fun loadShotImage(id: String): java.awt.image.BufferedImage? {
+        val bytes = shotStore.load(id) ?: return null
+        val decoded = try {
+            ByteArrayInputStream(bytes).use { ImageIO.read(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return plugin.imageManager.ensure128(decoded)
+    }
+
+    // ------------------------------------------------------------------
+    // opening the dialog (main-menu buttons)
+    // ------------------------------------------------------------------
+
+    /**
+     * Opens the client-mod bug dialog. Players without the dialog channel
+     * (Bedrock, outdated mod, mod-less admins) keep the text-input prompt.
+     */
+    fun openDialog(player: Player) {
+        if (BedrockUtil.isBedrock(player) || DIALOG_CHANNEL !in player.listeningPluginChannels) {
+            plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            return
+        }
+        val doc = JsonObject().apply {
+            addProperty("descriptionMax", MAX_DESCRIPTION_LENGTH)
+        }
+        try {
+            player.sendPluginMessage(plugin, DIALOG_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(doc.toString()))
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not open bug dialog for ${player.name}: ${e.message}")
+            plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            return
+        }
+        // The dialog must show world + chat, not the menu inventory.
+        player.closeInventory()
+    }
+
+    // ------------------------------------------------------------------
+    // submit paths
+    // ------------------------------------------------------------------
+
+    /**
+     * Completes a bug submitted through the client-mod dialog. The screenshot
+     * is requested immediately when chosen.
+     */
+    fun handleSubmit(player: Player, description: String?, shotRequested: Boolean): Result {
+        val body = description?.trim()?.take(MAX_DESCRIPTION_LENGTH)?.takeIf { it.isNotEmpty() }
+            ?: return Result.Error("<red>Bitte gib eine Beschreibung des Fehlers an!</red>")
+        return createBug(player, body, shotRequested)
+    }
+
+    /**
+     * Completes a bug typed as a command ({@code /bug report <text>}). The
+     * screenshot is always taken when the mod can do it (mirrors the player
+     * report command path).
+     */
     fun reportBug(player: Player, description: String): Result {
         if (description.isBlank()) {
             return Result.Error("<red>Bitte gib eine Beschreibung des Fehlers an!</red>")
         }
+        return createBug(player, description, shotRequested = true)
+    }
 
+    private fun createBug(player: Player, description: String, shotRequested: Boolean): Result {
         val bug = store.addBug(player.uniqueId, description)
+        val withShot = requestShot(player, bug.id, shotRequested)
+        notifyAdmins(bug, player.name, withShot)
+        var message = "<green>✓ Danke! Dein Bug wurde gemeldet (ID: <gold>${bug.id}</gold>).</green>"
+        if (withShot) {
+            message += " <gray>(Screenshot wird angehängt)</gray>"
+        } else if (shotRequested && SHOT_CHANNEL in player.listeningPluginChannels) {
+            message += " <red>(Screenshot konnte nicht angefragt werden — Upload läuft bereits.)</red>"
+        }
+        return Result.Success(message)
+    }
 
+    private fun notifyAdmins(bug: BugReport, reporterName: String, withShot: Boolean) {
+        val shotMark = if (withShot) " <dark_aqua>+ Screenshot</dark_aqua>" else ""
         plugin.server.onlinePlayers
             .filter { it.hasPermission("diawars.admin") }
             .forEach {
-                it.sendMessage(mm("<yellow>⚠ <gold>${player.name}</gold> hat einen neuen Bug gemeldet (ID: <white>${bug.id}</white>). Nutze <white>/admin bug list</white> für Details.</yellow>"))
+                it.sendMessage(mm("<yellow>⚠ <gold>${escape(reporterName)}</gold> hat einen neuen Bug gemeldet (ID: <white>${bug.id}</white>)${shotMark}. Nutze <white>/admin bug list</white> für Details.</yellow>"))
             }
-
-        return Result.Success("<green>✓ Danke! Dein Bug wurde gemeldet (ID: <gold>${bug.id}</gold>).</green>")
     }
+
+    /**
+     * Sends the screenshot capture request; returns whether one started
+     * (needs the mod channel and no upload running).
+     */
+    private fun requestShot(player: Player, bugId: String, shotRequested: Boolean): Boolean {
+        if (!shotRequested || SHOT_CHANNEL !in player.listeningPluginChannels) {
+            return false
+        }
+        if (hasActiveSession(player.uniqueId)) {
+            return false
+        }
+        val doc = JsonObject().apply {
+            addProperty("bug", bugId)
+            addProperty("file", "bug-$bugId")
+        }
+        try {
+            player.sendPluginMessage(plugin, SHOT_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(doc.toString()))
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not request screenshot for bug $bugId: ${e.message}")
+            return false
+        }
+        return true
+    }
+
+    private fun hasActiveSession(playerId: UUID): Boolean =
+        synchronized(sessionLock) {
+            purgeExpiredLocked()
+            sessions[playerId] != null
+        }
+
+    /** Drops any shot session (player quit / cleanup). */
+    fun clearPlayer(playerId: UUID) {
+        synchronized(sessionLock) {
+            sessions.remove(playerId)?.let { deleteSessionFiles(playerId, it) }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // screenshot attachment (request -> offer/accept -> chunks)
+    // ------------------------------------------------------------------
+
+    /**
+     * Handles a bug-screenshot upload offer (routed here by [ImageListener]
+     * when the offer carries the {@code bug} field). Always answers on
+     * {@code diawars:image_accept}.
+     */
+    fun handleShotOffer(player: Player, bugId: String, file: String, bytes: Long, total: Int, hash: String?) {
+        val bug = store.get(bugId)
+        val reject: String? = when {
+            bug == null || bug.reporter != player.uniqueId || bug.resolved ->
+                "Dieser Bug ist unbekannt, abgeschlossen oder gehört dir nicht."
+
+            bug.shot -> "An diesem Bug hängt bereits ein Screenshot."
+
+            bytes < 1 || bytes > ImageManager.MAX_UPLOAD_BYTES || total < 1 ||
+                    total > ImageManager.MAX_NEGOTIATED_PARTS || total.toLong() != ImageManager.expectedParts(bytes) ->
+                "Ungültige Bildgröße (max. ${ImageManager.MAX_UPLOAD_BYTES / 1024 / 1024} MB)!"
+
+            hash != null && !hash.matches(Regex("[0-9a-fA-F]{64}")) -> "Ungültige Bilddaten!"
+
+            synchronized(sessionLock) { sessions[player.uniqueId] != null } -> "Bereits ein Upload aktiv, bitte warten."
+
+            else -> null
+        }
+        if (reject != null) {
+            sendAccept(player, file, false, null, reject)
+            return
+        }
+        synchronized(sessionLock) {
+            purgeExpiredLocked()
+            sessions[player.uniqueId]?.let { deleteSessionFiles(player.uniqueId, it) }
+            sessions[player.uniqueId] = ShotSession(bugId, file, total, bytes, hash?.lowercase())
+        }
+        sendAccept(player, file, true, total, null)
+    }
+
+    private fun sendAccept(player: Player, file: String, accepted: Boolean, total: Int?, error: String?) {
+        val root = JsonObject()
+        root.addProperty("file", file)
+        root.addProperty("accepted", accepted)
+        if (total != null) root.addProperty("total", total)
+        if (error != null) root.addProperty("error", error)
+        try {
+            player.sendPluginMessage(plugin, ImageListener.ACCEPT_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(root.toString()))
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not send image accept to ${player.name}: ${e.message}")
+            if (!accepted) synchronized(sessionLock) { sessions.remove(player.uniqueId)?.let { deleteSessionFiles(player.uniqueId, it) } }
+        }
+    }
+
+    /**
+     * Handles one bug-screenshot chunk (routed by [ImageListener] when the
+     * chunk carries the {@code bug} field). Returns a [Result] only on fatal
+     * errors and completion; null keeps waiting for more parts.
+     */
+    fun handleShotChunk(player: Player, bugId: String, file: String, part: Int, total: Int, data: String): Result? {
+        if (data.length > ImageManager.MAX_CHUNK_CHARS) {
+            failSession(player.uniqueId)
+            return Result.Error("<red>Ungültige Screenshot-Daten (Teil zu groß)!</red>")
+        }
+        val playerId = player.uniqueId
+        synchronized(sessionLock) {
+            purgeExpiredLocked()
+            val session = sessions[playerId]
+            if (session == null || session.bugId != bugId || session.file != file || session.total != total) {
+                // No matching session: leftover from a failed offer or stale
+                // upload — drop it silently so retrying can start fresh.
+                return null
+            }
+            if (part < 0 || part >= session.total) {
+                failSession(playerId)
+                return Result.Error("<red>Ungültige Screenshot-Daten (Teilnummer)!</red>")
+            }
+            val decoded = try {
+                Base64.getDecoder().decode(data)
+            } catch (_: IllegalArgumentException) {
+                failSession(playerId)
+                return Result.Error("<red>Ungültige Screenshot-Daten (Base64)!</red>")
+            }
+            try {
+                val dir = tmpDir(playerId, session.file)
+                dir.mkdirs()
+                File(dir, "p$part.bin").writeBytes(decoded)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not stage screenshot part for ${player.name}: ${e.message}")
+                failSession(playerId)
+                return Result.Error("<red>Der Screenshot konnte nicht zwischengespeichert werden!</red>")
+            }
+            session.lastUpdate = System.currentTimeMillis()
+            session.received.add(part)
+
+            if (session.received.size < session.total) return null
+            sessions.remove(playerId)
+            return finishShot(player, session)
+        }
+    }
+
+    /** Assembles the staged parts and stores the screenshot. Deletes staging files. */
+    private fun finishShot(player: Player, session: ShotSession): Result {
+        val bug = store.get(session.bugId)
+        if (bug == null || bug.reporter != player.uniqueId || bug.resolved || bug.shot) {
+            deleteSessionFiles(player.uniqueId, session)
+            return Result.Error("<red>Der Bug ist nicht mehr offen (Screenshot verworfen).</red>")
+        }
+
+        val bytes = try {
+            assembleParts(player.uniqueId, session)
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not assemble screenshot for ${player.name}: ${e.message}")
+            deleteSessionFiles(player.uniqueId, session)
+            return Result.Error("<red>Ungültige Screenshot-Daten (Teile unvollständig)!</red>")
+        }
+        deleteSessionFiles(player.uniqueId, session)
+        if (bytes.isEmpty() || bytes.size > ImageManager.MAX_UPLOAD_BYTES) {
+            return Result.Error("<red>Der Screenshot ist zu groß oder leer!</red>")
+        }
+        if (bytes.size.toLong() != session.bytesExpected) {
+            return Result.Error("<red>Ungültige Screenshot-Daten (Größe weicht vom Angebot ab)!</red>")
+        }
+        if (session.hashExpected != null && !sha256Hex(bytes).equals(session.hashExpected, ignoreCase = true)) {
+            return Result.Error("<red>Ungültige Screenshot-Daten (Prüfsumme stimmt nicht)!</red>")
+        }
+
+        val decoded = try {
+            ByteArrayInputStream(bytes).use { ImageIO.read(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return Result.Error("<red>Der Screenshot ist kein gültiges Bild (PNG erwartet)!</red>")
+        if (decoded.width < 1 || decoded.height < 1 ||
+            decoded.width > ImageManager.MAX_IMAGE_DIMENSION || decoded.height > ImageManager.MAX_IMAGE_DIMENSION
+        ) {
+            return Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>")
+        }
+
+        return try {
+            // Re-encode so only a validated PNG reaches the database.
+            val png = java.io.ByteArrayOutputStream()
+            ImageIO.write(decoded, "png", png)
+            shotStore.save(bug.id, png.toByteArray())
+            if (!store.setShot(bug.id)) {
+                shotStore.delete(bug.id)
+                return Result.Error("<red>An diesem Bug hängt bereits ein Screenshot.</red>")
+            }
+            Result.Success("<green>✓ Screenshot an Bug <gold>#${bug.id}</gold> angehängt!</green>")
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not save screenshot for bug ${bug.id}: ${e.message}")
+            Result.Error("<red>Der Screenshot konnte nicht gespeichert werden!</red>")
+        }
+    }
+
+    /** Concatenates staged part files 0..total-1 in order. */
+    private fun assembleParts(playerId: UUID, session: ShotSession): ByteArray {
+        val dir = tmpDir(playerId, session.file)
+        val out = java.io.ByteArrayOutputStream()
+        for (i in 0 until session.total) {
+            val part = File(dir, "p$i.bin")
+            if (!part.isFile) throw IllegalStateException("missing part $i")
+            part.inputStream().use { it.copyTo(out) }
+        }
+        return out.toByteArray()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun purgeExpiredLocked() {
+        val now = System.currentTimeMillis()
+        val it = sessions.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (now - entry.value.lastUpdate > SESSION_TIMEOUT_MILLIS) {
+                deleteSessionFiles(entry.key, entry.value)
+                it.remove()
+            }
+        }
+    }
+
+    private fun failSession(playerId: UUID) {
+        synchronized(sessionLock) {
+            sessions.remove(playerId)?.let { deleteSessionFiles(playerId, it) }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // admin review
+    // ------------------------------------------------------------------
 
     fun formatList(): List<String> {
         val bugs = store.getUnresolved()
@@ -38,10 +440,39 @@ class BugManager(private val plugin: Diawars) {
 
         val lines = mutableListOf("<gold>=== Offene Bugs (${bugs.size}) ===</gold>")
         bugs.forEach { bug ->
-            val reporterName = getOfflinePlayer(bug.reporter).name ?: "Unbekannt"
-            lines += "<gray>- <yellow>#${bug.id}</yellow> <white>$reporterName</white>: ${escape(bug.description)}</gray>"
+            val reporterName = Bukkit.getOfflinePlayer(bug.reporter).name ?: "Unbekannt"
+            val shotMark = if (bug.shot) " <dark_aqua>[Screenshot]</dark_aqua>" else ""
+            lines += "<gray>- <yellow>#${bug.id}</yellow> <white>$reporterName</white>: ${escape(bug.description)}$shotMark</gray>"
         }
         return lines
+    }
+
+    /**
+     * Hands the admin a map rendering the attached screenshot. Bug shot maps
+     * are review handouts: deliberately not tracked in ImageMapStore (they
+     * must not appear in image browsing/adoption), the renderer paints once
+     * and the pixels persist in the map data.
+     */
+    fun giveShotMap(admin: Player, id: String): Result {
+        val bug = store.get(id) ?: return Result.Error("<red>Dieser Bug existiert nicht!</red>")
+        if (!bug.shot || !shotStore.contains(id)) {
+            return Result.Error("<red>Dieser Bug hat keinen Screenshot-Anhang!</red>")
+        }
+        val mapView = Bukkit.createMap(admin.world)
+        mapView.renderers.clear()
+        mapView.addRenderer(ReportShotRenderer { loadShotImage(id) })
+        val stack = ItemStack(Material.FILLED_MAP)
+        val meta = stack.itemMeta as MapMeta
+        meta.mapView = mapView
+        // Display name (not lore): a lore marker would look adoptable — see ImageManager.tryAdoptMap.
+        meta.displayName(mm("<gold><bold>Bug #$id</bold></gold> <dark_gray>Screenshot</dark_gray>"))
+        stack.itemMeta = meta
+        // Only hand out the map when it fits; otherwise error, nothing is given.
+        if (!InventorySpace.hasSpaceFor(admin.inventory, listOf(stack))) {
+            return Result.Error(InventorySpace.FULL_INVENTORY_MESSAGE)
+        }
+        admin.inventory.addItem(stack)
+        return Result.Success("<green>✓ Screenshot-Karte für Bug <gold>#$id</gold> erhalten!</green>")
     }
 
     fun resolveBug(id: String): Result {

@@ -3,6 +3,7 @@ package de.davidsw.diawars.listeners
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.managers.BugManager
 import de.davidsw.diawars.managers.ImageManager
 import de.davidsw.diawars.managers.ImageMapRenderer
 import de.davidsw.diawars.managers.ReportManager
@@ -145,6 +146,13 @@ class ImageListener(
             val total = root.get("total")?.takeIf { it.isJsonPrimitive }?.asInt
                 ?: throw IllegalArgumentException("Missing total")
             val hash = root.get("hash")?.takeIf { it.isJsonPrimitive }?.asString
+            val bug = root.get(BugManager.BUG_FIELD)?.takeIf { it.isJsonPrimitive }?.asString
+            if (bug != null) {
+                // Bug screenshot attachment: negotiated upload stored under
+                // the bug, not the player's image gallery (see BugManager).
+                plugin.bugManager.handleShotOffer(player, bug, file, bytes, total, hash)
+                return
+            }
             val report = root.get(ReportManager.REPORT_FIELD)?.takeIf { it.isJsonPrimitive }?.asString
             if (report != null) {
                 // Report screenshot attachment: negotiated upload stored under
@@ -213,6 +221,12 @@ class ImageListener(
                 plugin.imageManager.requestAdminShot(player, shotId, knownHash)
                 return
             }
+            val bugShotId = root.get("bugShot")?.takeIf { it.isJsonPrimitive }?.asString
+            if (bugShotId != null) {
+                // Bug screenshot pull (explicit bugShot form).
+                plugin.imageManager.requestAdminBugShot(player, bugShotId, knownHash)
+                return
+            }
             val ownerRaw = root.get("owner")?.takeIf { it.isJsonPrimitive }?.asString
             val fileRaw = root.get("file")?.takeIf { it.isJsonPrimitive }?.asString
             if (ownerRaw != null && ownerRaw.equals(ImageManager.SHOT_OWNER, ignoreCase = true)) {
@@ -223,6 +237,15 @@ class ImageListener(
                     throw IllegalArgumentException("Missing file")
                 }
                 plugin.imageManager.requestAdminShot(player, reportId, knownHash)
+                return
+            }
+            if (ownerRaw != null && ownerRaw.equals(ImageManager.BUG_SHOT_OWNER, ignoreCase = true)) {
+                // Admin mod bug-shot pull: pseudo owner + "<bugId>.png" file.
+                val bugId = fileRaw?.removeSuffix(".png")
+                if (bugId.isNullOrBlank()) {
+                    throw IllegalArgumentException("Missing file")
+                }
+                plugin.imageManager.requestAdminBugShot(player, bugId, knownHash)
                 return
             }
             val owner = ownerRaw?.let {
@@ -248,11 +271,22 @@ class ImageListener(
             return
         }
 
-        val (file, part, total, data, report) = try {
+        val (file, part, total, data, report, bug) = try {
             parseChunk(json)
         } catch (e: Exception) {
             plugin.logger.warning("Invalid image chunk from ${player.name}: ${e.message}")
             player.sendMessage(mm("<red>Ungültige Bilddaten vom Client!</red>"))
+            return
+        }
+
+        if (bug != null) {
+            // Bug screenshot attachment (see BugManager#handleShotOffer).
+            val result = plugin.bugManager.handleShotChunk(player, bug, file, part, total, data)
+            when (result) {
+                is BugManager.Result.Success -> player.sendMessage(mm(result.message))
+                is BugManager.Result.Error -> player.sendMessage(mm(result.message))
+                null -> return
+            }
             return
         }
 
@@ -283,7 +317,7 @@ class ImageListener(
         }
     }
 
-    private data class Chunk(val file: String, val part: Int, val total: Int, val data: String, val report: String?)
+    private data class Chunk(val file: String, val part: Int, val total: Int, val data: String, val report: String?, val bug: String?)
 
     private fun parseChunk(json: String): Chunk {
         val root = GSON.fromJson(json, JsonObject::class.java)
@@ -297,7 +331,8 @@ class ImageListener(
         val data = root.get("data")?.takeIf { it.isJsonPrimitive }?.asString
             ?: throw IllegalArgumentException("Missing data")
         val report = root.get(ReportManager.REPORT_FIELD)?.takeIf { it.isJsonPrimitive }?.asString
-        return Chunk(file, part, total, data, report)
+        val bug = root.get(BugManager.BUG_FIELD)?.takeIf { it.isJsonPrimitive }?.asString
+        return Chunk(file, part, total, data, report, bug)
     }
 
     @EventHandler

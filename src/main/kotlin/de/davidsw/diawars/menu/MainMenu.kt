@@ -348,7 +348,7 @@ class MainMenu(private val plugin: Diawars) {
 
             BUTTON_REPORT -> plugin.reportManager.openDialog(player)
 
-            BUTTON_BUG_REPORT -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            BUTTON_BUG_REPORT -> plugin.bugManager.openDialog(player)
 
             BUTTON_PLAYTIME -> {
                 player.closeInventory()

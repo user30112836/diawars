@@ -358,6 +358,7 @@ class AdminGuiManager(private val plugin: Diawars) {
                 addProperty("reporter", PlayerNameCache.nameOf(bug.reporter))
                 addProperty("time", DateTimeParser.parseToString(bug.reportedAt))
                 addProperty("text", bug.description)
+                addProperty("shot", bug.shot)
             })
         }
         return JsonObject().apply { add("items", items) }

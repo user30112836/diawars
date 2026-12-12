@@ -66,6 +66,12 @@ class ImageManager(private val plugin: Diawars) {
          */
         const val SHOT_OWNER = "reports"
 
+        /**
+         * Pseudo owner the admin mod's bug screenshot pulls use (file
+         * {@code "<bugId>.png"}); see [SHOT_OWNER].
+         */
+        const val BUG_SHOT_OWNER = "bugshots"
+
         /** Upload session timeout in millis. */
         const val SESSION_TIMEOUT_MILLIS = 120_000L
 
@@ -1269,6 +1275,22 @@ class ImageManager(private val plugin: Diawars) {
         }
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         enqueueDownload(player, null, SHOT_OWNER, file, knownHash, ImageListener.ADMIN_DATA_CHANNEL, bytes, hash)
+    }
+
+    /**
+     * Admin mod bug screenshots: like [requestAdminShot], but pulled with the
+     * pseudo owner [BUG_SHOT_OWNER] and the file "<bugId>.png". Bug ids are
+     * validated by [BugManager.shotBytes].
+     */
+    fun requestAdminBugShot(player: Player, bugId: String, knownHash: String?) {
+        val file = "$bugId.png"
+        val bytes = plugin.bugManager.shotBytes(bugId)
+        if (bytes == null) {
+            sendDownloadJson(player, errorJson(null, BUG_SHOT_OWNER, file, "unknown"), ImageListener.ADMIN_DATA_CHANNEL)
+            return
+        }
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        enqueueDownload(player, null, BUG_SHOT_OWNER, file, knownHash, ImageListener.ADMIN_DATA_CHANNEL, bytes, hash)
     }
 
     fun cancelDownloads(playerId: UUID) {

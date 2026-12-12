@@ -90,6 +90,7 @@ import de.davidsw.diawars.menu.VaultListMenu
 import de.davidsw.diawars.menu.VaultMenu
 import de.davidsw.diawars.menu.VaultSelectMenu
 import de.davidsw.diawars.stores.BorderPreferencesStore
+import de.davidsw.diawars.stores.BugShotStore
 import de.davidsw.diawars.stores.BugStore
 import de.davidsw.diawars.stores.ClientInfoStore
 import de.davidsw.diawars.stores.CountdownStore
@@ -165,6 +166,7 @@ class Store(
     val nightVisionStore: NightVisionStore,
     val reportStore: ReportStore,
     val reportShotStore: ReportShotStore,
+    val bugShotStore: BugShotStore,
     val diamondLogStore: DiamondLogStore,
     val modRequestStore: ModRequestStore,
     val menuLayoutStore: MenuLayoutStore,
@@ -172,8 +174,8 @@ class Store(
     val countdownStore: CountdownStore,
     val leaderboardStore: LeaderboardStore,
 ) {
-    // reportShotStore is missing here on purpose: screenshots are written inline
-    // on upload (custody write), so there is nothing to flush periodically.
+    // reportShotStore/bugShotStore are missing here on purpose: screenshots are
+    // written inline on upload (custody write), so there is nothing to flush periodically.
     private val all: List<SqlStore> = listOf(
         playerDiamondStore, borderPreferencesStore, pvpStatusStore,
         lobbyStateStore, eventStateStore, eventStore, eventInventoryStore, eventConfigStore,
@@ -260,6 +262,7 @@ class Diawars : JavaPlugin() {
             nightVisionStore = NightVisionStore(this),
             reportStore = ReportStore(this),
             reportShotStore = ReportShotStore(this),
+            bugShotStore = BugShotStore(this),
             diamondLogStore = DiamondLogStore(this),
             modRequestStore = ModRequestStore(this),
             menuLayoutStore = MenuLayoutStore(this),
@@ -376,6 +379,7 @@ class Diawars : JavaPlugin() {
         // Diawars Admin client mod image inspection (see ImageListener).
         server.messenger.registerIncomingPluginChannel(this, ImageListener.ADMIN_REQ_CHANNEL, ImageListener(this))
         server.messenger.registerIncomingPluginChannel(this, ReportManager.SUBMIT_CHANNEL, ReportListener(this))
+        server.messenger.registerIncomingPluginChannel(this, BugManager.SUBMIT_CHANNEL, BugListener(this))
         server.messenger.registerOutgoingPluginChannel(this, ImageListener.OPEN_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ImageListener.DATA_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ImageListener.ADMIN_DATA_CHANNEL)
@@ -385,6 +389,7 @@ class Diawars : JavaPlugin() {
         server.messenger.registerOutgoingPluginChannel(this, TextInputManager.CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ReportManager.SHOT_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ReportManager.DIALOG_CHANNEL)
+        server.messenger.registerOutgoingPluginChannel(this, BugManager.DIALOG_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, ModWhitelistManager.DIALOG_CHANNEL)
         server.messenger.registerOutgoingPluginChannel(this, PlaytimeManager.DIALOG_CHANNEL)
         server.messenger.registerIncomingPluginChannel(this, PlaytimeManager.REQUEST_CHANNEL) { _, player, _ ->

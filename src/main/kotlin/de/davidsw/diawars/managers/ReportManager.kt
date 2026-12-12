@@ -615,7 +615,7 @@ class ReportManager(private val plugin: Diawars) {
         }
         val mapView = Bukkit.createMap(admin.world)
         mapView.renderers.clear()
-        mapView.addRenderer(ReportShotRenderer(this, id))
+        mapView.addRenderer(ReportShotRenderer { loadShotImage(id) })
         val stack = ItemStack(Material.FILLED_MAP)
         val meta = stack.itemMeta as MapMeta
         meta.mapView = mapView

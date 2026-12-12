@@ -1209,7 +1209,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             "vault" -> openGui(player, "vault")
             "toggles" -> openGui(player, "toggles")
             "report" -> plugin.reportManager.openDialog(player)
-            "bug" -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
+            "bug" -> plugin.bugManager.openDialog(player)
             "playtime" -> plugin.playtimeManager.openStats(player)
             "leaderboard" -> openGui(player, "leaderboard")
             "mods" -> {

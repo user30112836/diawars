@@ -530,6 +530,18 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v16: bug report screenshot attachments (shot flag on bugs plus the
+        // PNG BLOBs in their own table, mirroring reports/report_shots).
+        listOf(
+            "ALTER TABLE bugs ADD COLUMN shot INTEGER NOT NULL DEFAULT 0",
+            """
+            CREATE TABLE bug_shots (
+                bug      TEXT PRIMARY KEY,
+                data     BLOB NOT NULL,
+                saved_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {
