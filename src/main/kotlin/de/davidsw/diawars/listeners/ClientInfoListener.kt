@@ -3,7 +3,9 @@ package de.davidsw.diawars.listeners
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.stores.ModEntry
 import de.davidsw.diawars.util.BedrockUtil
+import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -71,8 +73,8 @@ class ClientInfoListener(
         try {
             val json = readVarIntPrefixedUtf8(message)
 
-            val modIds = try {
-                extractModIds(json)
+            val mods = try {
+                extractMods(json)
             } catch (e: Exception) {
                 plugin.logger.warning("Could not read mod list from client info for ${player.name}: ${e.message}")
                 plugin.server.scheduler.runTask(plugin, Runnable {
@@ -86,7 +88,7 @@ class ClientInfoListener(
                 return
             }
 
-            checkModWhitelist(player, modIds)
+            checkModWhitelist(player, mods)
 
             plugin.store.clientInfoStore.saveFromJson(
                 player.uniqueId,
@@ -100,39 +102,77 @@ class ClientInfoListener(
         }
     }
 
-    private fun extractModIds(json: String): List<String> {
+    private fun extractMods(json: String): List<ModEntry> {
         val root = GSON.fromJson(json, JsonObject::class.java) ?: return emptyList()
         val modsArray = root.getAsJsonArray("mods") ?: return emptyList()
 
         return modsArray.mapNotNull { element ->
             if (!element.isJsonObject) return@mapNotNull null
-            element.asJsonObject.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+            val obj = element.asJsonObject
+            val id = obj.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+                ?: return@mapNotNull null
+            ModEntry(
+                id = id,
+                name = obj.get("name")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString,
+                // Older client mods do not report visibility; null = unknown,
+                // which the whitelist check treats as visible.
+                visible = obj.get("visible")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                    ?.asBoolean,
+            )
         }
     }
 
-    private fun checkModWhitelist(player: Player, modIds: List<String>) {
+    private fun checkModWhitelist(player: Player, mods: List<ModEntry>) {
         if (player.hasPermission("diawars.admin")) return
 
-        val disallowedMods = plugin.modWhitelistManager.findDisallowedMods(modIds)
+        val disallowedMods = plugin.modWhitelistManager.findDisallowedMods(mods)
         if (disallowedMods.isEmpty()) return
-        val kickMessage = when (disallowedMods.size) {
+
+        // Only mods the player can actually find in their client's mod list
+        // (and remove themselves) count for the kick and are named in it.
+        // Library/child/nested mods that only ride along with an allowed mod
+        // stay unlisted — admins can still whitelist them from the full
+        // installed list. Older clients report no visibility: null counts
+        // as visible, keeping the previous behaviour for them.
+        val visibleMods = disallowedMods.filter { it.visible != false }
+        if (visibleMods.isEmpty()) {
+            plugin.logger.info(
+                "[ModWhitelist] ${player.name} has only disallowed mods that do not appear " +
+                        "in their mod list, not kicking: " +
+                        disallowedMods.joinToString(", ") { it.id }
+            )
+            return
+        }
+
+        // Show the mods by the display name the player's mod list uses
+        // (reported name, else a name derived from the id), sorted, escaped.
+        val displayNames = visibleMods
+            .map { plugin.modWhitelistManager.suggestedDisplayName(it.id, it.name) }
+            .sortedBy { it.lowercase() }
+            .map { escape(it) }
+
+        val kickMessage = when (displayNames.size) {
             1 -> {
-                val mod = disallowedMods.first()
+                val mod = displayNames.first()
                 mm(
                     "<red>Die Mod <gold>$mod</gold> ist auf diesem Server nicht erlaubt! " +
                             "Bitte entferne sie und verbinde dich erneut.</red>"
                 )
             }
             in 2..10 -> {
-                val modList = disallowedMods.joinToString(", ")
+                val modList = displayNames.joinToString(", ")
                 mm(
                     "<red>Die folgenden Mods sind auf diesem Server nicht erlaubt: <gold>$modList</gold></red>"
                 )
             }
             else -> {
-                val modList = disallowedMods.take(5).joinToString(", ")
+                val modList = displayNames.take(5).joinToString(", ")
                 mm(
-                    "<red>Die folgenden Mods sind auf diesem Server nicht erlaubt: <gold>$modList</gold> + ${disallowedMods.size - 5}</red>"
+                    "<red>Die folgenden Mods sind auf diesem Server nicht erlaubt: <gold>$modList</gold> " +
+                            "+ ${displayNames.size - 5} weitere</red>"
                 )
             }
         }

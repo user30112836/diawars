@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
+import de.davidsw.diawars.stores.ModEntry
 import de.davidsw.diawars.stores.ModRequest
 import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.ConfigFiles
@@ -142,7 +143,16 @@ class ModWhitelistManager(private val plugin: Diawars) {
 
     fun isAllowed(modId: String): Boolean = modId.lowercase() in whitelist || modId.lowercase() in defaultMods
 
-    fun findDisallowedMods(modIds: Collection<String>): Collection<String> = modIds.filter { !isAllowed(it) }
+    /**
+     * The installed mods that are not whitelisted, de-duplicated by check id.
+     * Includes mods the client does not show in its mod list (libraries,
+     * nested/child mods) — callers decide how to treat those (the join kick
+     * only counts the visible ones, see ClientInfoListener).
+     */
+    fun findDisallowedMods(mods: Collection<ModEntry>): List<ModEntry> = mods
+        .filter { it.id.isNotBlank() }
+        .distinctBy { it.id.lowercase() }
+        .filter { !isAllowed(it.id) }
 
     fun isLibraryMod(modId: String): Boolean = libraries.any { it.equals(modId, ignoreCase = true) }
 

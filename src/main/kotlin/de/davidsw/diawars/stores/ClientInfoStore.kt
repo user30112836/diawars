@@ -15,6 +15,13 @@ data class ModEntry(
     var version: String = "",
     /** Proper display name reported by newer client mods; null/blank for older ones. */
     var name: String? = null,
+    /**
+     * Whether the mod appears as its own entry in the client's mod list
+     * (Fabric: a Mod Menu top-level entry, i.e. not a library-badged or
+     * child/nested mod). Newer client mods report this; null (older
+     * clients, legacy data) means unknown and is treated as visible.
+     */
+    var visible: Boolean? = null,
 )
 
 data class OldModEntry(
