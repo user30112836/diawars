@@ -1,6 +1,7 @@
 package de.davidsw.diawars.commands
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.command.Command
 import org.bukkit.command.CommandExecutor
 import org.bukkit.command.CommandSender
@@ -9,16 +10,10 @@ import org.bukkit.entity.Player
 class MenuCommand(private val plugin: Diawars): CommandExecutor {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         if (sender !is Player) return false
-        // `/menu client` always opens the client-mod menu, even when the
-        // player prefers the inventory menu (client-mod menu setting).
-        if (args.isNotEmpty() && args[0].equals("client", ignoreCase = true)) {
-            if (!plugin.menuGuiManager.openGui(sender, "client")) {
-                plugin.menuManager.openMainMenu(sender)
-            }
-            return true
-        }
+        // The menu only exists as the client-mod GUI; the legacy
+        // `/menu client` spelling is still accepted as an alias.
         if (!plugin.menuGuiManager.openGui(sender)) {
-            plugin.menuManager.openMainMenu(sender)
+            sender.sendMessage(mm("<red>Du brauchst die Diawars-Client-Mod, um das Menü zu öffnen.</red>"))
         }
         return true
     }

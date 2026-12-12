@@ -3,8 +3,6 @@ package de.davidsw.diawars.managers
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
-import de.davidsw.diawars.util.BedrockUtil
-import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
 
@@ -16,9 +14,8 @@ import org.bukkit.entity.Player
  * so it behaves exactly like typing the command in chat (permissions,
  * console log, suggestions-known errors).
  *
- * Players without a dialog-capable client keep the old chat flow:
- * Bedrock players get a plain instruction what to type (they cannot click
- * links), mod-less Java players (admins) get the old clickable suggestion.
+ * Players without a dialog-capable client (outdated mod, mod-less admins)
+ * keep the old chat flow with a clickable suggestion.
  */
 class TextInputManager(private val plugin: Diawars) {
     companion object {
@@ -40,7 +37,6 @@ class TextInputManager(private val plugin: Diawars) {
         val label: String,
         val hint: String,
         val commandPrefix: String,
-        val placeholder: String,
     ) {
         BUG_REPORT(
             headline = "Bug melden",
@@ -48,23 +44,6 @@ class TextInputManager(private val plugin: Diawars) {
             label = "Beschreibe den Fehler",
             hint = "Was funktioniert nicht?",
             commandPrefix = "bug report ",
-            placeholder = "<beschreibung>",
-        ),
-        VAULT_INVITE(
-            headline = "Spieler einladen",
-            chatIntro = "Bitte gib den Namen des Spielers ein:",
-            label = "Spielername",
-            hint = "Name eines Teammitglieds",
-            commandPrefix = "vault invite ",
-            placeholder = "<spieler>",
-        ),
-        VAULT_BAN(
-            headline = "Spieler entfernen",
-            chatIntro = "Bitte gib den Namen des Spielers ein:",
-            label = "Spielername",
-            hint = "Name eines eingeladenen Spielers",
-            commandPrefix = "vault ban ",
-            placeholder = "<spieler>",
         ),
         EVENT_CREATE(
             headline = "Event erstellen",
@@ -72,7 +51,6 @@ class TextInputManager(private val plugin: Diawars) {
             label = "Name des Events",
             hint = "z. B. Bedwars-Turnier",
             commandPrefix = "event create ",
-            placeholder = "<name>",
         ),
     }
 
@@ -82,16 +60,6 @@ class TextInputManager(private val plugin: Diawars) {
      */
     fun openPrompt(player: Player, prompt: Prompt) {
         player.closeInventory()
-
-        // Bedrock players can neither receive client payloads nor click chat
-        // links: plain instruction what to type.
-        if (BedrockUtil.isBedrock(player)) {
-            player.sendMessage(mm(
-                "<yellow>${prompt.chatIntro}</yellow> " +
-                        "<white>Tippe im Chat ein: /${prompt.commandPrefix}${escape(prompt.placeholder)}</white>"
-            ))
-            return
-        }
 
         // Java players always have the Diawars mod (except exempt admins).
         // Without the channel the mod is outdated or missing: old chat prompt.

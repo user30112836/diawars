@@ -9,7 +9,6 @@ import de.davidsw.diawars.stores.PlaytimeLogin
 import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.PlaytimeOnlineSample
 import de.davidsw.diawars.stores.PlaytimeTopEntry
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
@@ -316,10 +315,10 @@ class PlaytimeManager(private val plugin: Diawars) {
 
     /**
      * Opens the playtime stats in the client mod when available, otherwise
-     * falls back to chat (Bedrock players and mod-less admins).
+     * falls back to chat (outdated mod, mod-less admins).
      */
     fun openStats(player: Player) {
-        if (BedrockUtil.isBedrock(player) || DIALOG_CHANNEL !in player.listeningPluginChannels) {
+        if (DIALOG_CHANNEL !in player.listeningPluginChannels) {
             formatPlayerStats(player.uniqueId, player.name).forEach { player.sendMessage(mm(it)) }
             return
         }

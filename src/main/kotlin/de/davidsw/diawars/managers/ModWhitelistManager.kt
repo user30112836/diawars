@@ -6,7 +6,6 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.ModEntry
 import de.davidsw.diawars.stores.ModRequest
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.ConfigFiles
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -223,15 +222,11 @@ class ModWhitelistManager(private val plugin: Diawars) {
     // ------------------------------------------------------------------
 
     /**
-     * Opens the client-mod whitelist dialog. Bedrock players never see it;
-     * Java players without the dialog channel (outdated mod, mod-less admin)
-     * get the list in chat instead of opening the menu.
+     * Opens the client-mod whitelist dialog. Players without the dialog
+     * channel (outdated mod, mod-less admin) get the list in chat instead
+     * of opening the menu.
      */
     fun openDialog(player: Player) {
-        if (BedrockUtil.isBedrock(player)) {
-            player.sendMessage(mm("<red>Die Mod-Liste ist auf Bedrock nicht verfügbar.</red>"))
-            return
-        }
         if (DIALOG_CHANNEL !in player.listeningPluginChannels) {
             sendChatList(player)
             return
@@ -284,9 +279,6 @@ class ModWhitelistManager(private val plugin: Diawars) {
      * notified and review with <code>/admin mods list|resolve</code>.
      */
     fun handleSubmit(player: Player, name: String?): Result {
-        if (BedrockUtil.isBedrock(player)) {
-            return Result.Error("<red>Mod-Anfragen sind auf Bedrock nicht möglich.</red>")
-        }
         val modName = name?.trim()?.take(MAX_REQUEST_LENGTH)
         if (modName.isNullOrEmpty()) {
             return Result.Error("<red>Gib einen Namen für die Mod ein!</red>")

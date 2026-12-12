@@ -4,7 +4,6 @@ import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.BugReport
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -134,10 +133,10 @@ class BugManager(private val plugin: Diawars) {
 
     /**
      * Opens the client-mod bug dialog. Players without the dialog channel
-     * (Bedrock, outdated mod, mod-less admins) keep the text-input prompt.
+     * (outdated mod, mod-less admins) keep the text-input prompt.
      */
     fun openDialog(player: Player) {
-        if (BedrockUtil.isBedrock(player) || DIALOG_CHANNEL !in player.listeningPluginChannels) {
+        if (DIALOG_CHANNEL !in player.listeningPluginChannels) {
             plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
             return
         }

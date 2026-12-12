@@ -3,7 +3,6 @@ package de.davidsw.diawars.managers
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.MenuModListener
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import com.google.gson.JsonObject
@@ -363,7 +362,7 @@ class ImageManager(private val plugin: Diawars) {
         if (file != null) root.addProperty("file", file)
         val json = root.toString()
         for (player in plugin.server.onlinePlayers) {
-            if (BedrockUtil.isBedrock(player)) continue
+
             try {
                 player.sendPluginMessage(plugin, ImageListener.DATA_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(json))
             } catch (e: Exception) {
@@ -440,7 +439,7 @@ class ImageManager(private val plugin: Diawars) {
         root.addProperty("refresh", true)
         val json = root.toString()
         for (player in plugin.server.onlinePlayers) {
-            if (BedrockUtil.isBedrock(player)) continue
+
             try {
                 player.sendPluginMessage(plugin, ImageListener.DATA_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(json))
             } catch (e: Exception) {
@@ -1386,10 +1385,6 @@ class ImageManager(private val plugin: Diawars) {
      * the packet.
      */
     fun requestUploadUi(player: Player) {
-        if (BedrockUtil.isBedrock(player)) {
-            player.sendMessage(mm("<red>Die Bilder-Funktion ist auf Bedrock nicht verfügbar.</red>"))
-            return
-        }
         player.closeInventory()
         try {
             val payload = JsonObject().apply {

@@ -4,7 +4,6 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.ReportEntry
 import de.davidsw.diawars.stores.ReportSource
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -148,12 +147,12 @@ class ReportManager(private val plugin: Diawars) {
 
     /**
      * Opens the client-mod report dialog. Players without the dialog channel
-     * (Bedrock, outdated mod, mod-less admins) are redirected to the command
-     * line instead.
+     * (outdated mod, mod-less admins) are redirected to the command line
+     * instead.
      */
     fun openDialog(player: Player) {
-        if (BedrockUtil.isBedrock(player) || DIALOG_CHANNEL !in player.listeningPluginChannels) {
-            player.sendMessage(mm(commandRedirect(player)))
+        if (DIALOG_CHANNEL !in player.listeningPluginChannels) {
+            player.sendMessage(mm(commandRedirect()))
             return
         }
         val doc = JsonObject().apply {
@@ -164,7 +163,7 @@ class ReportManager(private val plugin: Diawars) {
             player.sendPluginMessage(plugin, DIALOG_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(doc.toString()))
         } catch (e: Exception) {
             plugin.logger.warning("Could not open report dialog for ${player.name}: ${e.message}")
-            player.sendMessage(mm(commandRedirect(player)))
+            player.sendMessage(mm(commandRedirect()))
             return
         }
         // The dialog must show world + chat, not the menu inventory.
@@ -172,14 +171,10 @@ class ReportManager(private val plugin: Diawars) {
     }
 
     /** How players without the mod can still report (chat-typed command). */
-    private fun commandRedirect(player: Player): String = if (BedrockUtil.isBedrock(player)) {
-        "<red>Reports schreibst du im Chat:</red> <yellow>/report <spieler|-> [grund]</yellow> " +
-                "<gray>— eine Bild-Karte in der Hand wird automatisch angehängt.</gray>"
-    } else {
+    private fun commandRedirect(): String =
         "<red>Der Report-Dialog benötigt die aktuelle Diawars-Client-Mod!</red> " +
                 "<gray>Du kannst auch im Chat melden: <yellow>/report <spieler|-> [grund]</yellow> " +
                 "(Bild-Karte in der Hand wird automatisch angehängt).</gray>"
-    }
 
     // ------------------------------------------------------------------
     // dialog submit (client -> server, runs separately from commands)

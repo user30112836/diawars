@@ -6,7 +6,6 @@ import de.davidsw.diawars.stores.EventConfig
 import de.davidsw.diawars.stores.EventGameRules
 import de.davidsw.diawars.stores.EventPotionEffect
 import de.davidsw.diawars.stores.EventState
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -95,11 +94,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 """.trimIndent()
             )
         )
-        if (BedrockUtil.isBedrock(sender)) {
-            sender.sendMessage(mm("<gray>Tippe im Chat ein:</gray> <white>/event cancel confirm</white>"))
-        } else {
-            sender.sendMessage(mm("<click:run_command:'/event cancel confirm'><gold>[Ja, endgültig löschen]</gold></click>"))
-        }
+        sender.sendMessage(mm("<click:run_command:'/event cancel confirm'><gold>[Ja, endgültig löschen]</gold></click>"))
     }
 
     private fun handleList(sender: Player, args: Array<out String>) {

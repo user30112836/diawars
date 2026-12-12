@@ -31,7 +31,6 @@ import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.InventoryInspectListener
 import de.davidsw.diawars.listeners.LeaderboardListener
 import de.davidsw.diawars.listeners.LobbyListener
-import de.davidsw.diawars.listeners.MenuListener
 import de.davidsw.diawars.listeners.MessageListener
 import de.davidsw.diawars.listeners.MenuModListener
 import de.davidsw.diawars.listeners.NightVisionListener
@@ -61,7 +60,6 @@ import de.davidsw.diawars.managers.InventoryInspectManager
 import de.davidsw.diawars.managers.LeaderboardManager
 import de.davidsw.diawars.managers.LobbyManager
 import de.davidsw.diawars.managers.MenuGuiManager
-import de.davidsw.diawars.managers.MenuManager
 import de.davidsw.diawars.managers.MessageManager
 import de.davidsw.diawars.managers.ModWhitelistManager
 import de.davidsw.diawars.managers.NightVisionManager
@@ -77,18 +75,6 @@ import de.davidsw.diawars.managers.TeamManager
 import de.davidsw.diawars.managers.TextInputManager
 import de.davidsw.diawars.managers.VaultManager
 import de.davidsw.diawars.managers.ZoneManager
-import de.davidsw.diawars.menu.BorderMenu
-import de.davidsw.diawars.menu.EventConfigMenu
-import de.davidsw.diawars.menu.EventMenu
-import de.davidsw.diawars.menu.ImageMenu
-import de.davidsw.diawars.menu.MainMenu
-import de.davidsw.diawars.menu.MenuEditorMenu
-import de.davidsw.diawars.menu.ScoreboardMenu
-import de.davidsw.diawars.menu.SettingsMenu
-import de.davidsw.diawars.menu.TogglesMenu
-import de.davidsw.diawars.menu.VaultListMenu
-import de.davidsw.diawars.menu.VaultMenu
-import de.davidsw.diawars.menu.VaultSelectMenu
 import de.davidsw.diawars.stores.BorderPreferencesStore
 import de.davidsw.diawars.stores.BugShotStore
 import de.davidsw.diawars.stores.BugStore
@@ -104,7 +90,6 @@ import de.davidsw.diawars.stores.ImageLimitStore
 import de.davidsw.diawars.stores.ImageMapStore
 import de.davidsw.diawars.stores.ImageSplitPatternStore
 import de.davidsw.diawars.stores.LeaderboardStore
-import de.davidsw.diawars.stores.MenuLayoutStore
 import de.davidsw.diawars.stores.MessageStore
 import de.davidsw.diawars.stores.ModRequestStore
 import de.davidsw.diawars.stores.NightVisionStore
@@ -124,21 +109,6 @@ import de.davidsw.diawars.util.SqliteDatabase
 import org.bukkit.Bukkit.getWorlds
 import org.bukkit.GameRules
 import org.bukkit.plugin.java.JavaPlugin
-
-data class Menu(
-    var mainMenu: MainMenu,
-    var borderMenu: BorderMenu,
-    var scoreboardMenu: ScoreboardMenu,
-    var settingsMenu: SettingsMenu,
-    var togglesMenu: TogglesMenu,
-    var eventMenu: EventMenu,
-    var eventConfigMenu: EventConfigMenu,
-    var vaultMenu: VaultMenu,
-    var vaultSelectMenu: VaultSelectMenu,
-    var vaultListMenu: VaultListMenu,
-    var imageMenu: ImageMenu,
-    var menuEditor: MenuEditorMenu,
-)
 
 class Store(
     val playerDiamondStore: PlayerDiamondStore,
@@ -169,7 +139,6 @@ class Store(
     val bugShotStore: BugShotStore,
     val diamondLogStore: DiamondLogStore,
     val modRequestStore: ModRequestStore,
-    val menuLayoutStore: MenuLayoutStore,
     val playtimeStore: PlaytimeStore,
     val countdownStore: CountdownStore,
     val leaderboardStore: LeaderboardStore,
@@ -182,7 +151,7 @@ class Store(
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore, countdownStore, leaderboardStore,
+        modRequestStore, diamondLogStore, playtimeStore, countdownStore, leaderboardStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -200,7 +169,6 @@ class Diawars : JavaPlugin() {
     lateinit var diamondLimitManager: DiamondLimitManager
     lateinit var diamondScoreboardManager: DiamondScoreboardManager
     lateinit var diamondLogManager: DiamondLogManager
-    lateinit var menuManager: MenuManager
     lateinit var scoresManager: ScoresManager
     lateinit var eventManager: EventManager
     lateinit var rewardManager: RewardManager
@@ -225,7 +193,6 @@ class Diawars : JavaPlugin() {
     lateinit var leaderboardManager: LeaderboardManager
 
     lateinit var store: Store
-    lateinit var menu: Menu
     lateinit var database: SqliteDatabase
 
     override fun onEnable() {
@@ -265,7 +232,6 @@ class Diawars : JavaPlugin() {
             bugShotStore = BugShotStore(this),
             diamondLogStore = DiamondLogStore(this),
             modRequestStore = ModRequestStore(this),
-            menuLayoutStore = MenuLayoutStore(this),
             playtimeStore = PlaytimeStore(this),
             countdownStore = CountdownStore(this),
             leaderboardStore = LeaderboardStore(this),
@@ -278,7 +244,6 @@ class Diawars : JavaPlugin() {
         diamondLimitManager = DiamondLimitManager(this)
         diamondScoreboardManager = DiamondScoreboardManager(this)
         diamondLogManager = DiamondLogManager(this)
-        menuManager = MenuManager(this)
         scoresManager = ScoresManager(this)
         eventManager = EventManager(this)
         rewardManager = RewardManager(this)
@@ -306,21 +271,6 @@ class Diawars : JavaPlugin() {
         menuGuiManager = MenuGuiManager(this)
         leaderboardManager = LeaderboardManager(this)
 
-        menu = Menu(
-            mainMenu = MainMenu(this),
-            borderMenu = BorderMenu(this),
-            scoreboardMenu = ScoreboardMenu(this),
-            settingsMenu = SettingsMenu(this),
-            togglesMenu = TogglesMenu(this),
-            eventMenu = EventMenu(this),
-            eventConfigMenu = EventConfigMenu(this),
-            vaultMenu = VaultMenu(this),
-            vaultSelectMenu = VaultSelectMenu(this),
-            vaultListMenu = VaultListMenu(this),
-            imageMenu = ImageMenu(this),
-            menuEditor = MenuEditorMenu(this),
-        )
-
         startStoreFlushTask()
 
         diamondLimitManager.startTrackingTask()
@@ -347,7 +297,6 @@ class Diawars : JavaPlugin() {
         server.pluginManager.registerEvents(DiamondLimitListener(this), this)
         server.pluginManager.registerEvents(ContainerExplosionListener(this), this)
         server.pluginManager.registerEvents(WorldProtectionListener(this), this)
-        server.pluginManager.registerEvents(MenuListener(this), this)
         server.pluginManager.registerEvents(EventListener(this), this)
         server.pluginManager.registerEvents(RewardListener(this), this)
         server.pluginManager.registerEvents(DiamondListener(this), this)

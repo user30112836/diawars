@@ -5,8 +5,6 @@ import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.MenuModListener
-import de.davidsw.diawars.menu.EditableMenus
-import de.davidsw.diawars.menu.MenuLayout
 import de.davidsw.diawars.stores.EventPotionEffect
 import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.stores.LeaderboardCategory
@@ -15,7 +13,6 @@ import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.ScoreboardComponent
 import de.davidsw.diawars.stores.ScoreboardPreference
 import de.davidsw.diawars.stores.VaultClaim
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -26,10 +23,9 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * Bridges the in-game player menus into the client-mod GUI. The mod fetches
+ * Bridges the player menus into the client-mod GUI. The mod fetches
  * sections (JSON) and sends actions; answers go out as
- * {@code diawars:menu_data}. Actions reuse the same manager/store logic as the
- * inventory menus so behavior stays identical.
+ * {@code diawars:menu_data}. Actions call the managers/stores directly.
  */
 class MenuGuiManager(private val plugin: Diawars) {
 
@@ -62,13 +58,14 @@ class MenuGuiManager(private val plugin: Diawars) {
         pageRows[player.uniqueId] ?: DEFAULT_IMAGE_GUI_ROWS
 
     fun canOpenGui(player: Player): Boolean =
-        !BedrockUtil.isBedrock(player) &&
-            MenuModListener.OPEN_CHANNEL in player.listeningPluginChannels
+        MenuModListener.OPEN_CHANNEL in player.listeningPluginChannels
 
     fun openGui(player: Player, screen: String = "main"): Boolean {
         if (!canOpenGui(player)) return false
-        // Whenever an invitation exists the mod gets the chooser first.
-        val target = if (screen == "vault" && plugin.menu.vaultSelectMenu.needsSelection(player)) {
+        // Whenever an invitation exists the mod gets the chooser first
+        // (including a lone foreign invitation, without an owned vault).
+        val target = if (screen == "vault" &&
+            plugin.store.vaultClaimStore.getClaimsInvitedTo(player.uniqueId).isNotEmpty()) {
             "vault_select"
         } else {
             screen
@@ -119,7 +116,6 @@ class MenuGuiManager(private val plugin: Diawars) {
         "event_config" -> buildEventConfig(player)
         "leaderboard" -> buildLeaderboard(player, filter)
         "image" -> buildImage(player, filter)
-        "editor" -> buildEditor(player, filter)
         else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
     }
 
@@ -128,17 +124,22 @@ class MenuGuiManager(private val plugin: Diawars) {
     // ------------------------------------------------------------------
 
     private fun buildMain(player: Player): JsonObject {
-        val layout = layout(player, EditableMenus.main)
         val session = plugin.eventManager.getSession(player.uniqueId)
         val inEvent = session != null
         val inLobby = plugin.lobbyManager.isInLobby(player.uniqueId)
         val ownClaim = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId)
-        val bedrock = BedrockUtil.isBedrock(player)
         val imageBanned = plugin.imageManager.isBanned(player.uniqueId)
+
+        // Slot order only (the client groups by tab and sorts by slot).
+        val defaultSlots = mapOf(
+            "images" to 20, "leaderboard" to 21, "events" to 22, "lobby" to 24,
+            "settings" to 29, "vault" to 31, "toggles" to 33, "report" to 38,
+            "bug" to 40, "playtime" to 41, "mods" to 42,
+        )
 
         val buttons = JsonArray()
         fun btn(id: String, label: String, icon: String, lore: List<String>, enabled: Boolean = true, glow: Boolean = false) {
-            val slot = layout.slotOf(id) ?: return
+            val slot = defaultSlots[id] ?: return
             buttons.add(JsonObject().apply {
                 addProperty("id", id)
                 addProperty("label", label)
@@ -150,9 +151,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             })
         }
 
-        if (bedrock) {
-            btn("images", "Bilder", "barrier", listOf("Auf Bedrock nicht verfügbar"), enabled = false)
-        } else if (imageBanned) {
+        if (imageBanned) {
             btn("images", "Bilder", "barrier", listOf("Du bist für die Bilder-Funktion gesperrt!", "Wende dich an einen Admin."), enabled = false)
         } else {
             val count = plugin.imageManager.getImageCount(player.uniqueId)
@@ -229,13 +228,9 @@ class MenuGuiManager(private val plugin: Diawars) {
             "Die Top 3 erhalten Diamanten",
         ))
 
-        if (bedrock) {
-            btn("mods", "Erlaubte Mods", "barrier", listOf("Auf Bedrock nicht verfügbar"), enabled = false)
-        } else {
-            val count = plugin.modWhitelistManager.getAllowedMods().size
-            val plural = "$count Mod${if (count == 1) "" else "s"}"
-            btn("mods", "Erlaubte Mods", "spyglass", listOf("$plural auf diesem Server erlaubt", "Neue Mods kannst du im Dialog als Anfrage einreichen"))
-        }
+        val count = plugin.modWhitelistManager.getAllowedMods().size
+        val plural = "$count Mod${if (count == 1) "" else "s"}"
+        btn("mods", "Erlaubte Mods", "spyglass", listOf("$plural auf diesem Server erlaubt", "Neue Mods kannst du im Dialog als Anfrage einreichen"))
 
         return JsonObject().apply {
             addProperty("title", "Diawars")
@@ -248,24 +243,19 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun buildSettings(player: Player): JsonObject {
-        val layout = layout(player, EditableMenus.settings)
         val borderPref = plugin.store.borderPreferencesStore.getPreference(player.uniqueId)
         val scoreboardPref = plugin.store.scoreboardPreferencesStore.getPreference(player.uniqueId)
         val buttons = JsonArray()
-        layout.slotOf("border")?.let {
-            buttons.add(buttonJson("border", "Border-Einstellungen", "end_rod", listOf(
-                "Status: ${if (borderPref.enabled) "Aktiviert" else "Deaktiviert"}",
-                "Partikel: ${borderPref.particleType}",
-                "Farbe: ${colorToName(borderPref.color)}",
-                "Sichtweite: ${borderPref.renderDistance} Blöcke",
-            ), it))
-        }
-        layout.slotOf("scoreboard")?.let {
-            buttons.add(buttonJson("scoreboard", "Sidebar-Einstellungen", "oak_sign", listOf(
-                "Status: ${if (scoreboardPref.sidebarEnabled) "Aktiviert" else "Deaktiviert"}",
-                "Angezeigte Komponenten: ${scoreboardPref.enabledComponents.size}/5",
-            ), it))
-        }
+        buttons.add(buttonJson("border", "Border-Einstellungen", "end_rod", listOf(
+            "Status: ${if (borderPref.enabled) "Aktiviert" else "Deaktiviert"}",
+            "Partikel: ${borderPref.particleType}",
+            "Farbe: ${colorToName(borderPref.color)}",
+            "Sichtweite: ${borderPref.renderDistance} Blöcke",
+        ), 21))
+        buttons.add(buttonJson("scoreboard", "Sidebar-Einstellungen", "oak_sign", listOf(
+            "Status: ${if (scoreboardPref.sidebarEnabled) "Aktiviert" else "Deaktiviert"}",
+            "Angezeigte Komponenten: ${scoreboardPref.enabledComponents.size}/5",
+        ), 23))
         return JsonObject().apply {
             addProperty("title", "Einstellungen")
             add("buttons", buttons)
@@ -273,7 +263,6 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun buildToggles(player: Player): JsonObject {
-        val layout = layout(player, EditableMenus.toggles)
         val pvpEnabled = plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId)
         val hasPending = plugin.store.pvpStatusStore.hasPendingToggle(player.uniqueId)
         val inFight = plugin.pvpManager.isInFight(player.uniqueId)
@@ -283,7 +272,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         val canOpenInv = de.davidsw.diawars.util.MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == org.bukkit.Material.ENDER_CHEST
 
         val buttons = JsonArray()
-        layout.slotOf("pvp")?.let { slot ->
+        run { val slot = 19
             if (hasPending) {
                 val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
                 val remaining = plugin.store.pvpStatusStore.getRemainingTime(player.uniqueId)
@@ -305,7 +294,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             }
         }
 
-        layout.slotOf("selfkill")?.let { slot ->
+        run { val slot = 21
             if (inFight) {
                 buttons.add(buttonJson("selfkill", "Self-kill", "barrier", listOf("Diese Funktion ist im Kampf deaktiviert"), slot, enabled = false))
             } else {
@@ -313,7 +302,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             }
         }
 
-        layout.slotOf("nightvision")?.let { slot ->
+        run { val slot = 23
             val lore = when {
                 !nvAvailable -> listOf("Derzeit deaktiviert")
                 nvEnabled -> listOf("Status: Aktiviert", "Klicken zum Deaktivieren")
@@ -322,7 +311,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             buttons.add(buttonJson("nightvision", "Nachtsicht", "ender_eye", lore, slot, enabled = nvAvailable, glow = nvAvailable && nvEnabled))
         }
 
-        layout.slotOf("inventory")?.let { slot ->
+        run { val slot = 25
             if (canOpenInv) {
                 buttons.add(buttonJson("inventory", "Inventar öffnen", heldItem.type.key.key, listOf("Öffnet die gehaltene Shulker-Box", "oder Enderkiste"), slot))
             } else {
@@ -350,6 +339,19 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
     }
 
+    /** All vaults the player owns or was invited to, owned one first. */
+    private fun accessibleClaims(player: Player): List<Pair<VaultClaim, Boolean>> {
+        val claims = plugin.store.vaultClaimStore
+        val own = claims.getClaimByOwner(player.uniqueId)
+        val result = mutableListOf<Pair<VaultClaim, Boolean>>()
+        if (own != null) result += own to true
+        claims.getClaimsInvitedTo(player.uniqueId)
+            .filter { it.vaultId != own?.vaultId }
+            .sortedBy { vaultDisplayName(it, plugin.vaultManager.getVaultById(it.vaultId)).lowercase() }
+            .forEach { result += it to false }
+        return result
+    }
+
     /**
      * Chooser, paginated like the gallery: the filter is the page, the rows
      * come from the client's page-size handshake; only that slice is sent.
@@ -359,7 +361,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         val team = plugin.teamManager.getPlayerTeam(player.uniqueId)
         val page = filter.split("|").getOrNull(0)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val rows = reportedRows(player)
-        val accessible = plugin.menu.vaultSelectMenu.accessibleClaims(player)
+        val accessible = accessibleClaims(player)
         val totalPages = if (accessible.isEmpty()) 1 else ((accessible.size - 1) / rows) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
         val items = JsonArray().apply {
@@ -428,6 +430,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             data.addProperty("location", vault?.let { vaultLocation(it) } ?: "")
             data.addProperty("world", vault?.world ?: "")
             data.addProperty("team", vault?.team?.displayName ?: "")
+            data.addProperty("teamKey", vault?.team?.name ?: "")
             data.addProperty("diamonds", diamonds.getVaultCount(selected.vaultId))
             data.addProperty("owner", PlayerNameCache.nameOf(selected.owner))
             // The owner always heads the player list, also in their own vault;
@@ -1109,42 +1112,6 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildEditor(player: Player, filter: String): JsonObject {
-        val menuId = if (EditableMenus.menu(filter) != null) filter else EditableMenus.MAIN
-        val def = EditableMenus.menu(menuId) ?: EditableMenus.main
-        val playerLayout = plugin.store.menuLayoutStore.getLayout(player.uniqueId, menuId)
-        val preset = plugin.store.menuLayoutStore.preset(player.uniqueId)
-        val buttons = JsonArray()
-        def.buttons.forEach { b ->
-            buttons.add(JsonObject().apply {
-                addProperty("id", b.id)
-                addProperty("label", b.label)
-                addProperty("icon", b.material.key.key)
-                addProperty("defaultSlot", b.defaultSlot)
-                addProperty("slot", playerLayout.slots[b.id] ?: b.defaultSlot)
-                addProperty("hidden", b.id in playerLayout.hidden)
-                addProperty("level", b.level)
-            })
-        }
-        val menus = JsonArray()
-        EditableMenus.menus.forEach { m ->
-            menus.add(JsonObject().apply {
-                addProperty("id", m.id)
-                addProperty("name", m.displayName)
-            })
-        }
-        return JsonObject().apply {
-            addProperty("title", "Menü bearbeiten")
-            addProperty("menuId", menuId)
-            addProperty("menuName", def.displayName)
-            addProperty("preset", preset.name)
-            addProperty("presetLabel", preset.displayName)
-            add("buttons", buttons)
-            add("menus", menus)
-            add("contentSlots", JsonArray().apply { EditableMenus.contentSlots.forEach { add(it) } })
-        }
-    }
-
     // ------------------------------------------------------------------
     // Actions
     // ------------------------------------------------------------------
@@ -1162,20 +1129,14 @@ class MenuGuiManager(private val plugin: Diawars) {
             "events" -> handleEventsAction(player, action, doc)
             "event_config" -> handleEventConfigAction(player, action, doc)
             "image" -> handleImageAction(player, action, doc)
-            "editor" -> handleEditorAction(player, action, doc)
         }
     }
 
     private fun handleMainAction(player: Player, action: String, doc: JsonObject) {
-        // Client-mod setting "inventory menu instead of client-mod menu".
-        if (action == "inventory") {
-            plugin.menuManager.openMainMenu(player)
-            return
-        }
         if (action != "click") return
         when (doc.string("button")) {
             "images" -> {
-                if (BedrockUtil.isBedrock(player) || plugin.imageManager.isBanned(player.uniqueId)) return
+                if (plugin.imageManager.isBanned(player.uniqueId)) return
                 openGui(player, "image")
             }
             "events" -> openGui(player, "events")
@@ -1212,10 +1173,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             "bug" -> plugin.bugManager.openDialog(player)
             "playtime" -> plugin.playtimeManager.openStats(player)
             "leaderboard" -> openGui(player, "leaderboard")
-            "mods" -> {
-                if (BedrockUtil.isBedrock(player)) return
-                plugin.modWhitelistManager.openDialog(player)
-            }
+            "mods" -> plugin.modWhitelistManager.openDialog(player)
         }
     }
 
@@ -1712,37 +1670,9 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun handleEditorAction(player: Player, action: String, doc: JsonObject) {
-        val menuId = doc.string("menuId") ?: return
-        if (EditableMenus.menu(menuId) == null) return
-        val uid = player.uniqueId
-        when (action) {
-            "move" -> {
-                val button = doc.string("button") ?: return
-                val toSlot = doc.int("toSlot")
-                plugin.store.menuLayoutStore.moveButton(uid, menuId, button, toSlot)
-            }
-            "toggle_hidden" -> {
-                val button = doc.string("button") ?: return
-                val layout = plugin.store.menuLayoutStore.getLayout(uid, menuId)
-                plugin.store.menuLayoutStore.setHidden(uid, menuId, button, !layout.isHidden(button))
-            }
-            "preset" -> {
-                val preset = runCatching { de.davidsw.diawars.menu.MenuPreset.valueOf(doc.string("preset") ?: "") }.getOrNull() ?: return
-                plugin.store.menuLayoutStore.applyPreset(uid, preset)
-            }
-            "reset_menu" -> plugin.store.menuLayoutStore.resetMenu(uid, menuId)
-            "reset_all" -> plugin.store.menuLayoutStore.resetAll(uid)
-        }
-        refresh(player, "editor", menuId)
-    }
-
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
-
-    private fun layout(player: Player, def: EditableMenus.EditableMenuDef): MenuLayout =
-        plugin.store.menuLayoutStore.getLayout(player.uniqueId, def.id)
 
     private fun buttonJson(id: String, label: String, icon: String, lore: List<String>, slot: Int, enabled: Boolean = true, glow: Boolean = false): JsonObject =
         JsonObject().apply {

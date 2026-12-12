@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.stores.ModEntry
-import de.davidsw.diawars.util.BedrockUtil
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
@@ -191,10 +190,12 @@ class ClientInfoListener(
         // before their client_info packet arrives; kicking after 2.5s caused
         // false kicks on slow logins.
         plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            // Everyone needs the client mod to stay online — Bedrock clients
+            // have no mod, so they are kicked here like any mod-less player.
+            // Only admins may play without it (chat commands only).
             if (
                 player.isOnline &&
                 !player.hasPermission("diawars.admin") &&
-                !BedrockUtil.isBedrock(player) &&
                 !plugin.store.clientInfoStore.hasReported(player.uniqueId)
             ) {
                 player.kick(

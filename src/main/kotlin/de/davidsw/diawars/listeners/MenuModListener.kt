@@ -4,7 +4,9 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.messaging.PluginMessageListener
 
 /**
@@ -12,8 +14,7 @@ import org.bukkit.plugin.messaging.PluginMessageListener
  * as the admin GUI): {@code diawars:menu_fetch} pulls a section,
  * {@code diawars:menu_action} executes one button/action, answers go out as
  * {@code diawars:menu_data}. The bare {@code /menu} command sends
- * {@code diawars:menu_open} when the player has the mod; inventory menus stay
- * as fallback for mod-less/Bedrock players.
+ * {@code diawars:menu_open} when the player has the mod.
  */
 class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageListener {
 
@@ -68,6 +69,12 @@ class MenuModListener(private val plugin: Diawars) : Listener, PluginMessageList
                 plugin.menuGuiManager.setImageRows(player, rows)
             }
         }
+    }
+
+    /** Drops per-player client-GUI view state (e.g. armed cancel confirms). */
+    @EventHandler
+    fun onPlayerQuit(event: PlayerQuitEvent) {
+        plugin.menuGuiManager.clearPlayer(event.player.uniqueId)
     }
 
     private fun parse(message: ByteArray): JsonObject? = try {
