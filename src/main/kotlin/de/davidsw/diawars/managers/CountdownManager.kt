@@ -18,7 +18,8 @@ import java.time.format.DateTimeFormatter
  * While a countdown is scheduled (persisted in `CountdownStore`, so it
  * survives restarts), non-admin players are held in the lobby: the lobby is
  * effectively locked (see `LobbyManager.locked`), joining players are moved
- * into the lobby and events cannot be entered. The remaining time is shown
+ * into the lobby, events cannot be entered and anyone currently inside an
+ * event world is pulled out of it first. The remaining time is shown
  * in the action bar, announced in chat at a few marks and as titles in the
  * last seconds. At zero the start sequence runs (reset time/weather in the
  * main worlds, unlock the lobby, announce the start).
@@ -164,13 +165,14 @@ class CountdownManager(private val plugin: Diawars) {
 
     /**
      * Moves a freshly joined non-admin player into the lobby while a countdown
-     * runs (the per-second enforcement in [enforceLobbyLock] is the safety net
-     * for players who were somewhere else, e.g. left an event mid-countdown).
+     * runs, first pulling them out of an event world when they (re)joined
+     * inside one (the per-second enforcement in [enforceLobbyLock] is the
+     * safety net for players who were somewhere else).
      */
     fun handlePlayerJoin(player: Player) {
         if (!isRunning()) return
         if (player.hasPermission("diawars.admin")) return
-        if (plugin.eventManager.getSession(player.uniqueId) != null) return
+        exitEventWorld(player)
         val remaining = formatRemaining(remainingSeconds())
         if (plugin.lobbyManager.isInLobby(player.uniqueId) ||
             plugin.lobbyManager.isLobbyWorld(player.world.name)
@@ -186,19 +188,37 @@ class CountdownManager(private val plugin: Diawars) {
     }
 
     /**
-     * While the countdown runs, every non-admin player outside the lobby (and
-     * outside an event session) is brought into the lobby. The lobby lock
-     * itself is the effective `LobbyManager.locked` (manual lock OR countdown).
+     * While the countdown runs, every non-admin player outside the lobby is
+     * brought into it — including players currently inside an event world,
+     * who are first exited properly (event inventory saved, pre-event
+     * main-world state restored). The lobby lock itself is the effective
+     * `LobbyManager.locked` (manual lock OR countdown).
      */
     fun enforceLobbyLock() {
         if (!isRunning()) return
         for (player in plugin.server.onlinePlayers) {
             if (player.hasPermission("diawars.admin")) continue
-            if (plugin.eventManager.getSession(player.uniqueId) != null) continue
+            exitEventWorld(player)
             if (plugin.lobbyManager.isInLobby(player.uniqueId)) continue
             if (plugin.lobbyManager.isLobbyWorld(player.world.name)) continue
             // sendToLobby refuses players in a PvP fight; the next tick retries.
             plugin.lobbyManager.sendToLobby(player)
+        }
+    }
+
+    /**
+     * Pulls [player] out of an event world, if they are in one: a tracked
+     * session (or simply being physically inside an event world after a
+     * rejoin/desync) ends via `EventManager.leaveWorld`, the safe exit that
+     * persists the event inventory and restores the pre-event state — never
+     * by teleporting with `sendToLobby` directly, which would save the live
+     * event-world state (and its items) as the lobby return state.
+     */
+    private fun exitEventWorld(player: Player) {
+        if (plugin.eventManager.getSession(player.uniqueId) != null ||
+            plugin.eventManager.isEventWorld(player.world.name)
+        ) {
+            plugin.eventManager.leaveWorld(player)
         }
     }
 
