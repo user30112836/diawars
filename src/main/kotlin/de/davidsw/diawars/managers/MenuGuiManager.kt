@@ -1133,6 +1133,13 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun handleMainAction(player: Player, action: String, doc: JsonObject) {
+        // Legacy clients (≤ 1.19.0) with the removed inventory-menu
+        // preference still ask for it — open the client GUI instead of
+        // dead-ending (their screen already closed on send).
+        if (action == "inventory") {
+            openGui(player, "main")
+            return
+        }
         if (action != "click") return
         when (doc.string("button")) {
             "images" -> {
