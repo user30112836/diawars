@@ -926,9 +926,14 @@ class ImageManager(private val plugin: Diawars) {
         if (count !in 1..64) return Result.Error("<red>Die Anzahl muss zwischen 1 und 64 liegen!</red>")
         for (file in files) {
             if (!isValidFileName(file)) return Result.Error("<red>Ungültiger Dateiname!</red>")
-            loadImage(owner, file)
-                ?: return Result.Error("<red>Dieses Bild existiert nicht!</red>")
+            // Existence only: decoding every part here (loadImage) blocked
+            // the main thread for seconds on large splits. The renderer
+            // loads lazily when the map actually renders.
+            if (!hasImage(owner, file)) return Result.Error("<red>Dieses Bild existiert nicht!</red>")
         }
+        // One amount-stacked stack per part (copies of a part are identical
+        // and stack to 64): the space simulation then runs over `files`
+        // stacks instead of files*count clones, with the same result.
         val stacks = mutableListOf<ItemStack>()
         val views = mutableListOf<Pair<Int, String>>()
         for (file in files) {
@@ -940,18 +945,19 @@ class ImageManager(private val plugin: Diawars) {
             meta.mapView = mapView
             meta.lore(listOf(mm("<white>${escape(file)}</white>")))
             base.itemMeta = meta
+            base.amount = count
             views += mapView.id to file
-            repeat(count) { stacks += base.clone() }
+            stacks += base
         }
+        val total = files.size * count
         if (!InventorySpace.hasSpaceFor(player.inventory, stacks)) {
             return Result.Error(
-                if (stacks.size == 1) InventorySpace.FULL_INVENTORY_MESSAGE
+                if (total == 1) InventorySpace.FULL_INVENTORY_MESSAGE
                 else "<red>Inventar voll – nicht genug Platz für alle Karten.</red>"
             )
         }
         views.forEach { (id, file) -> plugin.store.imageMapStore.putMap(id, owner, file) }
         stacks.forEach { player.inventory.addItem(it) }
-        val total = stacks.size
         return if (files.size == 1) {
             val safeFile = escape(files[0])
             val label = if (count == 1) "Bild" else "Bilder"
