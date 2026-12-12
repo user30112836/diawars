@@ -9,7 +9,7 @@ import java.util.UUID
 
 /** The four leaderboard categories. [lessIsBetter] is only true for deaths. */
 enum class LeaderboardCategory(val key: String, val label: String, val lessIsBetter: Boolean) {
-    ADVANCEMENTS("advancements", "Fortschritte", false),
+    ADVANCEMENTS("advancements", "Advancements", false),
     PLAYTIME("playtime", "Spielzeit", false),
     KILLS("kills", "Gegnerkills", false),
     DEATHS("deaths", "Tode", true);

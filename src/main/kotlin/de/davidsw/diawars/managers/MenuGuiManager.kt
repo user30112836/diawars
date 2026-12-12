@@ -224,7 +224,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         ))
 
         btn("leaderboard", "Bestenliste", "nether_star", listOf(
-            "Fortschritte, Spielzeit, Gegnerkills & Tode",
+            "Advancements, Spielzeit, Gegnerkills & Tode",
             "Preise täglich, wöchentlich & monatlich",
             "Die Top 3 erhalten Diamanten",
         ))

@@ -233,7 +233,7 @@ class MainMenu(private val plugin: Diawars) {
                 material = Material.NETHER_STAR,
                 name = mm("<gold><bold>Bestenliste</bold></gold>"),
                 lore = listOf(
-                    mm("<gray>Fortschritte, Spielzeit, Gegnerkills & Tode</gray>"),
+                    mm("<gray>Advancements, Spielzeit, Gegnerkills & Tode</gray>"),
                     mm("<gray>Die Top 3 erhalten Diamanten</gray>"),
                     mm(""),
                     mm("<yellow>Klicken zum Öffnen (Client-Mod)</yellow>"),
