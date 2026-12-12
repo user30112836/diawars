@@ -171,6 +171,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "eventids" -> buildEventIds()
         "playtime" -> buildPlaytime(filter)
         "realtime" -> buildRealtime()
+        "countdown" -> buildCountdown()
         else -> null
     }
 
@@ -190,6 +191,21 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("countdownRemainingSeconds", plugin.countdownManager.remainingSeconds())
         addProperty("countdownTargetEpochSeconds", plugin.countdownManager.targetEpochSeconds() ?: 0L)
         addProperty("nightVision", plugin.config.getBoolean("night-vision-toggle", true))
+    }
+
+    private fun buildCountdown(): JsonObject = JsonObject().apply {
+        val countdown = plugin.countdownManager
+        val target = countdown.targetEpochSeconds()
+        addProperty("active", countdown.isRunning())
+        addProperty("remainingSeconds", countdown.remainingSeconds())
+        addProperty("targetEpochSeconds", target ?: 0L)
+        addProperty("targetFormatted", target?.let { countdown.formatTargetTime(it) } ?: "")
+        addProperty("startedBy", countdown.startedBy() ?: "")
+        addProperty("startedAtEpochSeconds", countdown.startedAtEpochSeconds())
+        addProperty("serverNowEpochSeconds", System.currentTimeMillis() / 1000)
+        addProperty("defaultSeconds", plugin.config.getInt("countdown.default-seconds", 600))
+        addProperty("lobbyLocked", plugin.lobbyManager.locked)
+        addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
     }
 
     private fun buildConfig(): JsonObject {

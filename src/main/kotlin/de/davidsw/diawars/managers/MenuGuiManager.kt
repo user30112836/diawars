@@ -165,6 +165,9 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         btn("events", "Events", "beacon", listOf("Status: $sessionText"))
 
+        val countdown = plugin.countdownManager
+        val lobbyLockedOut = inLobby && !inEvent && plugin.lobbyManager.locked &&
+            !player.hasPermission("diawars.admin")
         val lobbyLabel = when {
             inEvent -> "Lobby"
             inLobby -> "Lobby verlassen"
@@ -172,12 +175,20 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         val lobbyIcon = when {
             inEvent -> "barrier"
+            lobbyLockedOut -> "barrier"
             inLobby -> "red_bed"
             else -> "lime_bed"
         }
-        val lobbyLore = if (inEvent) listOf("Verlasse zuerst dein Event", "um die Lobby zu betreten")
-        else listOf("Status: ${if (inLobby) "In der Lobby" else "Nicht in der Lobby"}", "Klicken zum ${if (inLobby) "Verlassen" else "Betreten"}")
-        btn("lobby", lobbyLabel, lobbyIcon, lobbyLore, enabled = !inEvent)
+        val lobbyLore = when {
+            inEvent -> listOf("Verlasse zuerst dein Event", "um die Lobby zu betreten")
+            lobbyLockedOut && countdown.isRunning() -> listOf(
+                "Serverstart in ${CountdownManager.formatRemaining(countdown.remainingSeconds())}",
+                "Lobby verlassen erst nach dem Start möglich",
+            )
+            lobbyLockedOut -> listOf("Die Lobby ist derzeit gesperrt", "Verlassen erst nach der Freigabe möglich")
+            else -> listOf("Status: ${if (inLobby) "In der Lobby" else "Nicht in der Lobby"}", "Klicken zum ${if (inLobby) "Verlassen" else "Betreten"}")
+        }
+        btn("lobby", lobbyLabel, lobbyIcon, lobbyLore, enabled = !inEvent && !lobbyLockedOut)
 
         btn("settings", "Einstellungen", "comparator", listOf("Border und Sidebar anpassen"))
 
@@ -219,6 +230,10 @@ class MenuGuiManager(private val plugin: Diawars) {
 
         return JsonObject().apply {
             addProperty("title", "Diawars")
+            addProperty("countdownActive", countdown.isRunning())
+            addProperty("countdownRemainingSeconds", countdown.remainingSeconds())
+            addProperty("countdownTargetEpochSeconds", countdown.targetEpochSeconds() ?: 0L)
+            addProperty("countdownServerNowEpochSeconds", System.currentTimeMillis() / 1000)
             add("buttons", buttons)
         }
     }

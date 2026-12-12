@@ -1,6 +1,7 @@
 package de.davidsw.diawars.menu
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.managers.CountdownManager
 import de.davidsw.diawars.managers.EventManager
 import de.davidsw.diawars.managers.TextInputManager
 import de.davidsw.diawars.util.BedrockUtil
@@ -94,28 +95,45 @@ class MainMenu(private val plugin: Diawars) {
             glow = false,
         ))
 
-        // Lobby toggle
+        // Lobby toggle (deactivated while the lobby is locked for this player,
+        // e.g. during a running server-start countdown)
         val inEventSession = plugin.eventManager.getSession(player.uniqueId) != null
         val inLobby = plugin.lobbyManager.isInLobby(player.uniqueId)
+        val lobbyLockedOut = inLobby && !inEventSession && plugin.lobbyManager.locked &&
+            !player.hasPermission("diawars.admin")
+        val countdown = plugin.countdownManager
         place(inv, layout, BUTTON_LOBBY, item(
             material = when {
                 inEventSession -> Material.BARRIER
+                lobbyLockedOut -> Material.BARRIER
                 inLobby -> Material.RED_BED
                 else -> Material.LIME_BED
             },
             name = mm(when {
                 inEventSession -> "<gray><bold>Lobby</bold></gray>"
+                lobbyLockedOut -> "<gray><bold>Lobby verlassen</bold></gray>"
                 inLobby -> "<red><bold>Lobby verlassen</bold></red>"
                 else -> "<green><bold>Lobby betreten</bold></green>"
             }),
-            lore = if (inEventSession) listOf(
-                mm("<gray>Verlasse zuerst dein Event</gray>"),
-                mm("<gray>um die Lobby zu betreten</gray>"),
-            ) else listOf(
-                mm("<gray>Status: </gray>${if (inLobby) "<green>In der Lobby</green>" else "<red>Nicht in der Lobby</red>"}"),
-                mm(""),
-                mm("<yellow>Klicken zum ${if (inLobby) "Verlassen" else "Betreten"}</yellow>"),
-            ),
+            lore = when {
+                inEventSession -> listOf(
+                    mm("<gray>Verlasse zuerst dein Event</gray>"),
+                    mm("<gray>um die Lobby zu betreten</gray>"),
+                )
+                lobbyLockedOut && countdown.isRunning() -> listOf(
+                    mm("<gray>Serverstart in </gray><yellow>${CountdownManager.formatRemaining(countdown.remainingSeconds())}</yellow>"),
+                    mm("<gray>Lobby verlassen erst nach dem Start möglich</gray>"),
+                )
+                lobbyLockedOut -> listOf(
+                    mm("<gray>Die Lobby ist derzeit gesperrt</gray>"),
+                    mm("<gray>Verlassen erst nach der Freigabe möglich</gray>"),
+                )
+                else -> listOf(
+                    mm("<gray>Status: </gray>${if (inLobby) "<green>In der Lobby</green>" else "<red>Nicht in der Lobby</red>"}"),
+                    mm(""),
+                    mm("<yellow>Klicken zum ${if (inLobby) "Verlassen" else "Betreten"}</yellow>"),
+                )
+            },
             glow = false,
         ))
 

@@ -99,6 +99,10 @@ class PvPManager(private val plugin: Diawars) {
 
     fun startActionbar(player: Player) {
         val actionBarTaskId = Bukkit.getScheduler().runTaskTimer(plugin, Runnable {
+            // While a server-start countdown runs, its action bar (sent every
+            // second by the countdown manager) stays permanently visible
+            // instead of alternating with the PvP status here.
+            if (plugin.countdownManager.isRunning()) return@Runnable
             if (store.hasPendingToggle(player.uniqueId)) {
                 val minutes = floor(store.getRemainingTime(player.uniqueId).toDouble() / 60).toInt()
                 val seconds = (store.getRemainingTime(player.uniqueId).toDouble() % 60).toInt()

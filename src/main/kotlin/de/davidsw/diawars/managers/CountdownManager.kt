@@ -110,12 +110,25 @@ class CountdownManager(private val plugin: Diawars) {
         }
     }
 
-    /** Starts a countdown. Returns false when one is already running. */
+    /** Starts a countdown from a duration. Returns false when one is already running. */
     fun start(durationSeconds: Long, startedBy: String?): Boolean {
-        if (isRunning()) return false
         val duration = durationSeconds.coerceIn(1L, MAX_DURATION_SECONDS)
+        return startAt(nowSeconds() + duration, startedBy)
+    }
+
+    /**
+     * Starts a countdown for an absolute target time (epoch seconds). This is
+     * the same countdown as [start] — only the way the target is chosen differs
+     * (duration vs. picked start time); display, lobby lock and the start
+     * sequence at zero are identical. Returns false when one is already
+     * running, the target is not in the future, or it is over 30 days away.
+     */
+    fun startAt(targetEpochSeconds: Long, startedBy: String?): Boolean {
+        if (isRunning()) return false
         val now = nowSeconds()
-        store.set(now + duration, startedBy, now)
+        val duration = targetEpochSeconds - now
+        if (duration !in 1..MAX_DURATION_SECONDS) return false
+        store.set(targetEpochSeconds, startedBy, now)
         // Persist immediately: the countdown must survive a crash, not just a clean restart.
         store.saveImmediately()
         announced.clear()

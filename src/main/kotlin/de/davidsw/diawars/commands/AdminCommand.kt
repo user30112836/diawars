@@ -703,6 +703,45 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 }
             }
 
+            "at" -> {
+                if (countdown.isRunning()) {
+                    val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                    sender.sendMessage(
+                        mm("<red>Es läuft bereits ein Serverstart-Countdown (noch <yellow>$remaining</yellow>)!</red> " +
+                            "<gray>Breche ihn zuerst mit <yellow>/admin countdown cancel</yellow> ab.</gray>"),
+                    )
+                    return
+                }
+                val whenArg = args.getOrNull(1)
+                val target = whenArg?.let { DateTimeParser.parseToEpochSeconds(it) }
+                if (target == null) {
+                    sender.sendMessage(
+                        mm(
+                            "<red>Ungültige Uhrzeit${whenArg?.let { " '<yellow>${escape(it)}</yellow>'" } ?: ""}!</red> " +
+                                "<gray>Erwartet wird <yellow>${DateTimeParser.FORMAT_HINT}</yellow> (z. B. <yellow>12.12.2026-18:00</yellow>).</gray>",
+                        ),
+                    )
+                    return
+                }
+                val duration = target - System.currentTimeMillis() / 1000
+                if (duration <= 0) {
+                    sender.sendMessage(mm("<red>Die Startzeit liegt in der Vergangenheit!</red>"))
+                    return
+                }
+                if (duration > CountdownManager.MAX_DURATION_SECONDS) {
+                    sender.sendMessage(mm("<red>Die Startzeit liegt mehr als 30 Tage in der Zukunft!</red>"))
+                    return
+                }
+                if (countdown.startAt(target, sender.name)) {
+                    sender.sendMessage(
+                        mm(
+                            "<green>✓ Serverstart-Countdown gestartet: Start am <yellow>${countdown.formatTargetTime(target)}</yellow> " +
+                                "(in <yellow>${CountdownManager.formatRemaining(duration)}</yellow>).</green>",
+                        ),
+                    )
+                }
+            }
+
             "cancel", "stop" -> {
                 if (!countdown.isRunning()) {
                     sender.sendMessage(mm("<yellow>Es läuft aktuell kein Serverstart-Countdown!</yellow>"))
@@ -738,6 +777,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Serverstart-Countdown ===</gold>
                 <yellow>/admin countdown start [dauer]</yellow><gray> - Countdown starten (z. B. 45s, 10m, 2h; ohne Einheit Sekunden, ohne Angabe Config-Standard). Spieler werden in die Lobby gesperrt, bis der Countdown endet.</gray>
+                <yellow>/admin countdown at <zeit></yellow><gray> - Countdown auf eine feste Startzeit setzen (TT.MM.JJJJ-HH:mm, z. B. 12.12.2026-18:00)</gray>
                 <yellow>/admin countdown cancel</yellow><gray> - Countdown abbrechen (Lobby wird wieder geöffnet, kein Start)</gray>
                 <yellow>/admin countdown status</yellow><gray> - Verbleibende Zeit und Zielzeit anzeigen</gray>
                 """.trimIndent(),
@@ -1330,7 +1370,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin event list <pending|accepted|active|past></yellow><gray> - Events auflisten</gray>
                 <yellow>/admin pvp <spieler|all> <on|off></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
-                <yellow>/admin countdown start [dauer]|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
+                <yellow>/admin countdown start [dauer]|at <zeit>|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
                 <yellow>/admin msg <spieler|team-a|team-b|all> <nachricht></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit <inc|dec> <spieler></yellow><gray> - Bildlimit ändern</gray>
                 <yellow>/admin image list [spieler]</yellow><gray> - Bilder-Übersicht</gray>
@@ -1461,7 +1501,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "countdown" -> {
                 if (args.size == 2) {
-                    return listOf("start", "cancel", "stop", "status").filter { it.startsWith(args[1].lowercase()) }
+                    return listOf("start", "at", "cancel", "stop", "status").filter { it.startsWith(args[1].lowercase()) }
                 }
                 if (args.size == 3 && args[1].equals("start", ignoreCase = true)) {
                     return listOf("30s", "1m", "5m", "10m", "30m", "1h").filter { it.startsWith(args[2].lowercase()) }
