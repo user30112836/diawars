@@ -42,6 +42,9 @@ class MenuGuiManager(private val plugin: Diawars) {
     /** One-shot image-get error, carried by the next "image" section instead of chat. */
     private val pendingImageErrors = mutableMapOf<UUID, String>()
 
+    /** One-shot image-get success, carried by the next "image" section instead of chat. */
+    private val pendingImageSuccesses = mutableMapOf<UUID, String>()
+
     private data class GalleryEntry(val file: String, val label: String, val mapId: Int)
     private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
 
@@ -961,6 +964,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("limit", limit)
             add("items", items)
             pendingImageErrors.remove(player.uniqueId)?.let { addProperty("error", it) }
+            pendingImageSuccesses.remove(player.uniqueId)?.let { addProperty("success", it) }
         }
     }
 
@@ -1572,7 +1576,8 @@ class MenuGuiManager(private val plugin: Diawars) {
                 // interface (pending error on the next image section, which
                 // gallery/viewer render), successes stay in chat.
                 when (val result = plugin.imageManager.giveImagesMulti(player, player.uniqueId, files, count)) {
-                    is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
+                    is ImageManager.Result.Success -> pendingImageSuccesses[player.uniqueId] =
+                        result.message.replace(Regex("<[^>]*>"), "")
                     is ImageManager.Result.Error -> pendingImageErrors[player.uniqueId] =
                         result.message.replace(Regex("<[^>]*>"), "")
                 }
