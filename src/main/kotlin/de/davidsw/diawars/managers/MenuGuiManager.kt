@@ -1187,8 +1187,10 @@ class MenuGuiManager(private val plugin: Diawars) {
                     val name = vaultDisplayName(claim, plugin.vaultManager.getVaultById(claim.vaultId))
                     claims.unclaim(claim.vaultId)
                     player.sendMessage(mm("<yellow>Du hast dein Vault <gold>${escape(name)}</gold> freigegeben.</yellow>"))
+                    reopenVault(player)
+                } else {
+                    refresh(player, "vault")
                 }
-                refresh(player, "vault")
             }
             "invite" -> {
                 val name = doc.string("name")?.trim().orEmpty()
@@ -1257,7 +1259,7 @@ class MenuGuiManager(private val plugin: Diawars) {
                     true,
                     player,
                 )
-                refresh(player, "vault", id)
+                reopenVault(player, id)
             }
             "rename" -> {
                 val name = doc.string("name")?.trim().orEmpty()
@@ -1650,6 +1652,18 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun refresh(player: Player, section: String, filter: String = "") {
         sendData(player, section, filter, buildSection(player, section, filter))
+    }
+
+    /**
+     * After leaving/releasing a vault, reopen the vault entry point exactly as
+     * the main-menu Vault button would now (selector while any invitation
+     * remains, otherwise the owned/claim vault view) instead of refreshing the
+     * detail of the vault just left. The client replaces that stale detail in
+     * its back history (see MenuScreens). Falls back to the old refresh when
+     * the GUI channel cannot be opened.
+     */
+    private fun reopenVault(player: Player, fallbackFilter: String = "") {
+        if (!openGui(player, "vault")) refresh(player, "vault", fallbackFilter)
     }
 
     private fun closeGui(player: Player) {
