@@ -39,6 +39,9 @@ class MenuGuiManager(private val plugin: Diawars) {
     /** Rows the client mod can actually show, reported once per screen/init. */
     private val pageRows = mutableMapOf<UUID, Int>()
 
+    /** One-shot image-get error, carried by the next "image" section instead of chat. */
+    private val pendingImageErrors = mutableMapOf<UUID, String>()
+
     private data class GalleryEntry(val file: String, val label: String, val mapId: Int)
     private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
 
@@ -957,6 +960,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("count", images.size)
             addProperty("limit", limit)
             add("items", items)
+            pendingImageErrors.remove(player.uniqueId)?.let { addProperty("error", it) }
         }
     }
 
@@ -1563,11 +1567,14 @@ class MenuGuiManager(private val plugin: Diawars) {
                     ?.filter { plugin.imageManager.isValidFileName(it) }
                     ?: listOfNotNull(doc.string("file")?.takeIf { plugin.imageManager.isValidFileName(it) })
                 if (files.isEmpty()) return
-                files.forEach { file ->
-                    when (val result = plugin.imageManager.giveImages(player, player.uniqueId, file, count)) {
-                        is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
-                        is ImageManager.Result.Error -> player.sendMessage(mm(result.message))
-                    }
+                // Atomic multi-give: the total space for all parts x count is
+                // checked before anything is handed out. Errors go to the
+                // interface (pending error on the next image section, which
+                // gallery/viewer render), successes stay in chat.
+                when (val result = plugin.imageManager.giveImagesMulti(player, player.uniqueId, files, count)) {
+                    is ImageManager.Result.Success -> player.sendMessage(mm(result.message))
+                    is ImageManager.Result.Error -> pendingImageErrors[player.uniqueId] =
+                        result.message.replace(Regex("<[^>]*>"), "")
                 }
             }
 

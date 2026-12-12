@@ -916,6 +916,52 @@ class ImageManager(private val plugin: Diawars) {
     }
 
     /**
+     * Gives [count] copies of every file in [files] (split receiving),
+     * atomically: all files are validated up front and the TOTAL item
+     * count is space-checked before anything is handed out, so a full
+     * inventory never leaves a half-given split behind.
+     */
+    fun giveImagesMulti(player: Player, owner: UUID, files: List<String>, count: Int): Result {
+        if (files.isEmpty()) return Result.Error("<red>Keine Bilder ausgewählt!</red>")
+        if (count !in 1..64) return Result.Error("<red>Die Anzahl muss zwischen 1 und 64 liegen!</red>")
+        for (file in files) {
+            if (!isValidFileName(file)) return Result.Error("<red>Ungültiger Dateiname!</red>")
+            loadImage(owner, file)
+                ?: return Result.Error("<red>Dieses Bild existiert nicht!</red>")
+        }
+        val stacks = mutableListOf<ItemStack>()
+        val views = mutableListOf<Pair<Int, String>>()
+        for (file in files) {
+            val mapView: MapView = Bukkit.createMap(player.world)
+            mapView.renderers.clear()
+            mapView.addRenderer(ImageMapRenderer(plugin, owner, file))
+            val base = ItemStack(Material.FILLED_MAP)
+            val meta = base.itemMeta as MapMeta
+            meta.mapView = mapView
+            meta.lore(listOf(mm("<white>${escape(file)}</white>")))
+            base.itemMeta = meta
+            views += mapView.id to file
+            repeat(count) { stacks += base.clone() }
+        }
+        if (!InventorySpace.hasSpaceFor(player.inventory, stacks)) {
+            return Result.Error(
+                if (stacks.size == 1) InventorySpace.FULL_INVENTORY_MESSAGE
+                else "<red>Inventar voll – nicht genug Platz für alle Karten.</red>"
+            )
+        }
+        views.forEach { (id, file) -> plugin.store.imageMapStore.putMap(id, owner, file) }
+        stacks.forEach { player.inventory.addItem(it) }
+        val total = stacks.size
+        return if (files.size == 1) {
+            val safeFile = escape(files[0])
+            val label = if (count == 1) "Bild" else "Bilder"
+            Result.Success("<green>✓ $count $label <gold>$safeFile</gold> erhalten!</green>")
+        } else {
+            Result.Success("<green>✓ $total Karten erhalten!</green>")
+        }
+    }
+
+    /**
      * Re-attaches our renderer to every known image map whose view exists.
      * Runs at startup and whenever a world loads (late-loading worlds);
      * per-map [org.bukkit.event.server.MapInitializeEvent] covers the rest.
