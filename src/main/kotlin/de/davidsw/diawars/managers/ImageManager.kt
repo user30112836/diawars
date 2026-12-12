@@ -508,13 +508,16 @@ class ImageManager(private val plugin: Diawars) {
         // use a base that already exists as a single image — the gallery
         // would show base and group side by side under the same name.
         val existing = listImages(player.uniqueId)
+        // NB: SPLIT_PART_REGEX has no capturing groups (boolean matching
+        // only), so the base is derived textually, not via groupValues.
         val splitBase = names.firstNotNullOfOrNull { candidate ->
-            val part = SPLIT_PART_REGEX.matchEntire(candidate)
-            if (part != null) {
-                part.groupValues[1].takeIf { base -> existing.contains(base) }
+            if (SPLIT_PART_REGEX.matchEntire(candidate) != null) {
+                candidate.substringBeforeLast(" (").takeIf { base -> existing.contains(base) }
             } else {
-                candidate.takeIf { base ->
-                    existing.any { SPLIT_PART_REGEX.matchEntire(it)?.groupValues?.get(1) == base }
+                candidate.takeIf { name ->
+                    existing.any {
+                        SPLIT_PART_REGEX.matchEntire(it) != null && it.substringBeforeLast(" (") == name
+                    }
                 }
             }
         }
