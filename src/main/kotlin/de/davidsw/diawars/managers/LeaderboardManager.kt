@@ -174,9 +174,9 @@ class LeaderboardManager(private val plugin: Diawars) {
         LeaderboardPeriod.DAY -> formatDate(periodStart)
         LeaderboardPeriod.WEEK -> {
             val end = dateOfDayStart(periodStart).plusDays(6)
-            "${formatDate(periodStart)} – ${DATE_FORMAT.format(end)}"
+            "${formatDate(periodStart)} - ${DATE_FORMAT.format(end)}"
         }
-        LeaderboardPeriod.MONTH -> "${formatDate(periodStart)} bis heute"
+        LeaderboardPeriod.MONTH -> "ab ${formatDate(periodStart)}"
     }
 
     fun periodStatus(period: LeaderboardPeriod, periodStart: Long, category: LeaderboardCategory): LeaderboardPeriodStatus? =
