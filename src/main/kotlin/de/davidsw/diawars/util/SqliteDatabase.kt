@@ -474,6 +474,17 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
         listOf(
             "ALTER TABLE vault_claims ADD COLUMN display_name TEXT NOT NULL DEFAULT ''",
         ),
+        // v14: the single persisted server-start countdown (one row with id 1).
+        listOf(
+            """
+            CREATE TABLE server_countdown (
+                id                   INTEGER PRIMARY KEY CHECK (id = 1),
+                target_epoch_seconds INTEGER NOT NULL,
+                started_by           TEXT,
+                started_at           INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {

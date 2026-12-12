@@ -2,6 +2,7 @@ package de.davidsw.diawars.commands
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.managers.BugManager
+import de.davidsw.diawars.managers.CountdownManager
 import de.davidsw.diawars.managers.EventManager
 import de.davidsw.diawars.managers.Team
 import de.davidsw.diawars.stores.EventState
@@ -45,6 +46,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "event" -> handleEvent(sender, args.drop(1))
             "pvp" -> handlePvp(sender, args.drop(1))
             "lobby" -> handleLobby(sender, args.drop(1))
+            "countdown" -> handleCountdown(sender, args.drop(1))
             "msg" -> handleMsg(sender, args.drop(1))
             "image" -> handleImage(sender, args.drop(1))
             "menu" -> handleMenu(sender, args.drop(1))
@@ -595,25 +597,42 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
     // ------------------------------------------------------------------
 
     private fun handleLobby(sender: CommandSender, args: List<String>) {
+        val countdown = plugin.countdownManager
         when (args.getOrNull(0)?.lowercase()) {
             "lock" -> {
-                if (plugin.lobbyManager.locked) {
-                    sender.sendMessage(mm("<yellow>Die Lobby ist bereits gesperrt!</yellow>"))
+                if (plugin.lobbyManager.manualLocked) {
+                    sender.sendMessage(mm("<yellow>Die Lobby ist bereits manuell gesperrt!</yellow>"))
                     return
                 }
-                plugin.lobbyManager.locked = true
+                plugin.lobbyManager.manualLocked = true
                 sender.sendMessage(mm("<green>✓ Die Lobby wurde gesperrt! Spieler können sie nicht mehr verlassen.</green>"))
-                Bukkit.broadcast(mm("<red><bold>Die Lobby wurde von einem Admin gesperrt! Ihr könnt sie vorerst nicht verlassen.</bold></red>"))
+                if (!countdown.isRunning()) {
+                    Bukkit.broadcast(mm("<red><bold>Die Lobby wurde von einem Admin gesperrt! Ihr könnt sie vorerst nicht verlassen.</bold></red>"))
+                }
             }
 
             "unlock" -> {
-                if (!plugin.lobbyManager.locked) {
-                    sender.sendMessage(mm("<yellow>Die Lobby ist derzeit nicht gesperrt!</yellow>"))
+                if (!plugin.lobbyManager.manualLocked) {
+                    if (countdown.isRunning()) {
+                        val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                        sender.sendMessage(
+                            mm("<yellow>Es liegt keine manuelle Sperre vor. Die Lobby bleibt durch den laufenden Serverstart-Countdown (noch <yellow>$remaining</yellow>) gesperrt.</yellow>"),
+                        )
+                    } else {
+                        sender.sendMessage(mm("<yellow>Die Lobby ist derzeit nicht gesperrt!</yellow>"))
+                    }
                     return
                 }
-                plugin.lobbyManager.locked = false
-                sender.sendMessage(mm("<green>✓ Die Lobby wurde wieder freigegeben!</green>"))
-                Bukkit.broadcast(mm("<green>Die Lobby wurde wieder freigegeben!</green>"))
+                plugin.lobbyManager.manualLocked = false
+                sender.sendMessage(mm("<green>✓ Die manuelle Lobby-Sperre wurde aufgehoben!</green>"))
+                if (countdown.isRunning()) {
+                    val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                    sender.sendMessage(
+                        mm("<yellow>Die Lobby bleibt durch den laufenden Serverstart-Countdown (noch <yellow>$remaining</yellow>) gesperrt.</yellow>"),
+                    )
+                } else {
+                    Bukkit.broadcast(mm("<green>Die Lobby wurde wieder freigegeben!</green>"))
+                }
             }
 
             "spawn" -> {
@@ -625,12 +644,105 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "status" -> {
                 val state = if (plugin.lobbyManager.locked) "<red>gesperrt</red>" else "<green>offen</green>"
+                val manual = if (plugin.lobbyManager.manualLocked) "<red>aktiv</red>" else "<green>inaktiv</green>"
                 val count = plugin.lobbyManager.lobbyPlayerCount()
-                sender.sendMessage(mm("<gray>Lobby-Status: $state <dark_gray>($count Spieler in der Lobby)</dark_gray></gray>"))
+                val lines = mutableListOf(
+                    "<gray>Lobby-Status: $state <dark_gray>($count Spieler in der Lobby)</dark_gray></gray>",
+                    "<gray>Manuelle Sperre: $manual</gray>",
+                )
+                val target = countdown.targetEpochSeconds()
+                if (countdown.isRunning() && target != null) {
+                    val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                    lines += "<gray>Serverstart-Countdown: <yellow>$remaining</yellow> <dark_gray>(Ziel: ${countdown.formatTargetTime(target)})</dark_gray></gray>"
+                }
+                lines.forEach { sender.sendMessage(mm(it)) }
             }
 
             else -> sendLobbyHelp(sender)
         }
+    }
+
+    // ------------------------------------------------------------------
+    // server-start countdown
+    // ------------------------------------------------------------------
+
+    private fun handleCountdown(sender: CommandSender, args: List<String>) {
+        val countdown = plugin.countdownManager
+        when (args.getOrNull(0)?.lowercase()) {
+            "start" -> {
+                val durationArg = args.getOrNull(1)
+                val duration = if (durationArg != null) {
+                    CountdownManager.parseDurationSeconds(durationArg)
+                } else {
+                    plugin.config.getInt("countdown.default-seconds", 600).toLong()
+                        .takeIf { it in 1..CountdownManager.MAX_DURATION_SECONDS }
+                }
+                if (duration == null) {
+                    sender.sendMessage(
+                        mm(
+                            "<red>Ungültige Dauer${durationArg?.let { " '<yellow>${escape(it)}</yellow>'" } ?: ""}!</red> " +
+                                "<gray>Erlaubt sind z. B. <yellow>45s</yellow>, <yellow>10m</yellow> oder <yellow>2h</yellow> " +
+                                "(ohne Einheit zählen Sekunden, maximal 30 Tage). Ohne Angabe gilt der Config-Wert " +
+                                "<yellow>countdown.default-seconds</yellow>.</gray>",
+                        ),
+                    )
+                    return
+                }
+                if (countdown.isRunning()) {
+                    val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                    sender.sendMessage(
+                        mm("<red>Es läuft bereits ein Serverstart-Countdown (noch <yellow>$remaining</yellow>)!</red> " +
+                            "<gray>Breche ihn zuerst mit <yellow>/admin countdown cancel</yellow> ab.</gray>"),
+                    )
+                    return
+                }
+                if (countdown.start(duration, sender.name)) {
+                    sender.sendMessage(
+                        mm("<green>✓ Serverstart-Countdown gestartet: Start in <yellow>${CountdownManager.formatRemaining(duration)}</yellow>.</green>"),
+                    )
+                }
+            }
+
+            "cancel", "stop" -> {
+                if (!countdown.isRunning()) {
+                    sender.sendMessage(mm("<yellow>Es läuft aktuell kein Serverstart-Countdown!</yellow>"))
+                    return
+                }
+                countdown.cancel()
+                sender.sendMessage(mm("<green>✓ Serverstart-Countdown abgebrochen. Die Lobby ist wieder geöffnet!</green>"))
+            }
+
+            "status" -> {
+                val target = countdown.targetEpochSeconds()
+                if (!countdown.isRunning() || target == null) {
+                    sender.sendMessage(mm("<gray>Aktuell läuft kein Serverstart-Countdown.</gray>"))
+                    return
+                }
+                val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
+                val startedBy = countdown.startedBy()?.let { " von <white>${escape(it)}</white>" } ?: ""
+                sender.sendMessage(
+                    mm(
+                        "<gold>Serverstart-Countdown:</gold> <yellow>$remaining</yellow> " +
+                            "<gray>(Ziel: ${countdown.formatTargetTime(target)}, gestartet$startedBy)</gray>",
+                    ),
+                )
+            }
+
+            else -> sendCountdownHelp(sender)
+        }
+    }
+
+    private fun sendCountdownHelp(sender: CommandSender) {
+        sender.sendMessage(
+            mm(
+                """
+                <gold>=== Serverstart-Countdown ===</gold>
+                <yellow>/admin countdown start [dauer]</yellow><gray> - Countdown starten (z. B. 45s, 10m, 2h; ohne Einheit Sekunden, ohne Angabe Config-Standard). Spieler werden in die Lobby gesperrt, bis der Countdown endet.</gray>
+                <yellow>/admin countdown cancel</yellow><gray> - Countdown abbrechen (Lobby wird wieder geöffnet, kein Start)</gray>
+                <yellow>/admin countdown status</yellow><gray> - Verbleibende Zeit und Zielzeit anzeigen</gray>
+                """.trimIndent(),
+            ),
+        )
     }
 
     private fun sendLobbyHelp(sender: CommandSender) {
@@ -642,6 +754,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin lobby unlock</yellow><gray> - Lobby wieder freigeben</gray>
                 <yellow>/admin lobby spawn</yellow><gray> - Lobby-Spawn auf deine Position setzen</gray>
                 <yellow>/admin lobby status</yellow><gray> - Sperrstatus anzeigen</gray>
+                <gray>Während eines Serverstart-Countdowns (siehe <yellow>/admin countdown</yellow>) bleibt die Lobby zusätzlich gesperrt.</gray>
                 """.trimIndent(),
             ),
         )
@@ -1217,6 +1330,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin event list <pending|accepted|active|past></yellow><gray> - Events auflisten</gray>
                 <yellow>/admin pvp <spieler|all> <on|off></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
+                <yellow>/admin countdown start [dauer]|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
                 <yellow>/admin msg <spieler|team-a|team-b|all> <nachricht></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit <inc|dec> <spieler></yellow><gray> - Bildlimit ändern</gray>
                 <yellow>/admin image list [spieler]</yellow><gray> - Bilder-Übersicht</gray>
@@ -1248,7 +1362,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "msg", "image", "vault", "config", "playtime", "realtime")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "msg", "image", "vault", "config", "playtime", "realtime")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1342,6 +1456,15 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "lobby" -> {
                 if (args.size == 2) {
                     return listOf("lock", "unlock", "spawn", "status").filter { it.startsWith(args[1].lowercase()) }
+                }
+            }
+
+            "countdown" -> {
+                if (args.size == 2) {
+                    return listOf("start", "cancel", "stop", "status").filter { it.startsWith(args[1].lowercase()) }
+                }
+                if (args.size == 3 && args[1].equals("start", ignoreCase = true)) {
+                    return listOf("30s", "1m", "5m", "10m", "30m", "1h").filter { it.startsWith(args[2].lowercase()) }
                 }
             }
 

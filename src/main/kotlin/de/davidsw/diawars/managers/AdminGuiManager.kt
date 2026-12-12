@@ -186,6 +186,9 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("onlinePlayers", plugin.server.onlinePlayers.size)
         addProperty("lobbyLocked", plugin.lobbyManager.locked)
         addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
+        addProperty("countdownActive", plugin.countdownManager.isRunning())
+        addProperty("countdownRemainingSeconds", plugin.countdownManager.remainingSeconds())
+        addProperty("countdownTargetEpochSeconds", plugin.countdownManager.targetEpochSeconds() ?: 0L)
         addProperty("nightVision", plugin.config.getBoolean("night-vision-toggle", true))
     }
 

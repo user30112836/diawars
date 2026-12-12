@@ -20,8 +20,17 @@ class LobbyManager(private val plugin: Diawars) {
 
     fun isInLobby(playerId: UUID): Boolean = playerId in playersInLobby
 
-    /** When true, non-admin players cannot leave the lobby (admin lock). */
-    var locked = false
+    /** Manual admin lock (`/admin lobby lock`), independent of a running countdown. */
+    var manualLocked = false
+
+    /**
+     * Effective lobby lock: true while manually locked by an admin OR while a
+     * server-start countdown is running. Non-admin players cannot leave the
+     * lobby then; admins always pass. The countdown manager is created right
+     * after this manager in `Diawars.onEnable`, before anything reads this.
+     */
+    val locked: Boolean
+        get() = manualLocked || plugin.countdownManager.isRunning()
 
     fun lobbyPlayerCount(): Int = playersInLobby.size
 

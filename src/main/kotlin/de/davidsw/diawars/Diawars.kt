@@ -2,6 +2,7 @@ package de.davidsw.diawars
 
 import de.davidsw.diawars.commands.AdminCommand
 import de.davidsw.diawars.commands.BugCommand
+import de.davidsw.diawars.commands.CountdownCommand
 import de.davidsw.diawars.commands.EventCommand
 import de.davidsw.diawars.commands.ImageCommand
 import de.davidsw.diawars.commands.InvCommand
@@ -49,6 +50,7 @@ import de.davidsw.diawars.managers.BorderManager
 import de.davidsw.diawars.managers.BugManager
 import de.davidsw.diawars.managers.ConfigManager
 import de.davidsw.diawars.managers.ContainerExplosionManager
+import de.davidsw.diawars.managers.CountdownManager
 import de.davidsw.diawars.managers.DiamondLimitManager
 import de.davidsw.diawars.managers.DiamondLogManager
 import de.davidsw.diawars.managers.DiamondScoreboardManager
@@ -88,6 +90,7 @@ import de.davidsw.diawars.menu.VaultSelectMenu
 import de.davidsw.diawars.stores.BorderPreferencesStore
 import de.davidsw.diawars.stores.BugStore
 import de.davidsw.diawars.stores.ClientInfoStore
+import de.davidsw.diawars.stores.CountdownStore
 import de.davidsw.diawars.stores.DiamondLogStore
 import de.davidsw.diawars.stores.EventConfigStore
 import de.davidsw.diawars.stores.EventInventoryStore
@@ -163,6 +166,7 @@ class Store(
     val modRequestStore: ModRequestStore,
     val menuLayoutStore: MenuLayoutStore,
     val playtimeStore: PlaytimeStore,
+    val countdownStore: CountdownStore,
 ) {
     // reportShotStore is missing here on purpose: screenshots are written inline
     // on upload (custody write), so there is nothing to flush periodically.
@@ -172,7 +176,7 @@ class Store(
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore,
+        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore, countdownStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -195,6 +199,7 @@ class Diawars : JavaPlugin() {
     lateinit var eventManager: EventManager
     lateinit var rewardManager: RewardManager
     lateinit var lobbyManager: LobbyManager
+    lateinit var countdownManager: CountdownManager
     lateinit var afkManager: AfkManager
     lateinit var shulkerAccessManager: ShulkerAccessManager
     lateinit var messageManager: MessageManager
@@ -254,6 +259,7 @@ class Diawars : JavaPlugin() {
             modRequestStore = ModRequestStore(this),
             menuLayoutStore = MenuLayoutStore(this),
             playtimeStore = PlaytimeStore(this),
+            countdownStore = CountdownStore(this),
         )
 
         zoneManager = ZoneManager(this)
@@ -268,6 +274,8 @@ class Diawars : JavaPlugin() {
         eventManager = EventManager(this)
         rewardManager = RewardManager(this)
         lobbyManager = LobbyManager(this)
+        // Right after the lobby manager: LobbyManager.locked reads the countdown state.
+        countdownManager = CountdownManager(this)
         afkManager = AfkManager(this)
         shulkerAccessManager = ShulkerAccessManager()
         messageManager = MessageManager(this)
@@ -311,6 +319,9 @@ class Diawars : JavaPlugin() {
         pvpManager.reactivateTasks()
         eventManager.reactivateSchedules()
         lobbyManager.ensureWorldLoaded()
+        // Resumes a persisted server-start countdown (or runs its start sequence
+        // when the target passed while the server was offline).
+        countdownManager.restore()
         afkManager.start()
         playtimeManager.start()
         imageManager.restoreMapRenderers()
@@ -408,6 +419,7 @@ class Diawars : JavaPlugin() {
         getCommand("nightvision")?.setExecutor(NightVisionCommand(this))
         getCommand("mods")?.setExecutor(ModsCommand(this))
         getCommand("playtime")?.setExecutor(PlaytimeCommand(this))
+        getCommand("countdown")?.setExecutor(CountdownCommand(this))
 
         if (config.getBoolean("border.enabled", true)) {
             borderManager.startBorderDisplay()

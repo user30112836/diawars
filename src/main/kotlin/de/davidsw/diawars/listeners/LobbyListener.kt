@@ -16,11 +16,14 @@ import org.bukkit.event.player.PlayerMoveEvent
 
 class LobbyListener(plugin: Diawars): Listener {
     private val manager = plugin.lobbyManager
+    private val countdownManager = plugin.countdownManager
 
     @EventHandler
     fun onPlayerJoin(event: PlayerJoinEvent) {
         manager.handlePlayerJoin(event.player)
         manager.handleOnboardingJoin(event.player)
+        // During a server-start countdown the joiner belongs into the lobby.
+        countdownManager.handlePlayerJoin(event.player)
     }
 
     @EventHandler(priority = EventPriority.HIGH)

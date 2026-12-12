@@ -13,6 +13,11 @@ lobby:
     yaw: 0
     pitch: 0
 
+countdown:
+  default-seconds: 600 # Dauer in Sekunden, wenn /admin countdown start ohne Angabe genutzt wird
+  reset-time: true # beim Serverstart in den Hauptwelten die Tageszeit auf Morgen zurücksetzen (Lobby-/Eventwelten ausgenommen)
+  reset-weather: true # beim Serverstart in den Hauptwelten das Wetter auf klar setzen (Lobby-/Eventwelten ausgenommen)
+
 border:
   enabled: true
   render-distance: 32
