@@ -1,5 +1,5 @@
 name: Diawars
-version: '6.0-beta'
+version: '6.1-beta'
 main: de.davidsw.diawars.Diawars
 api-version: '26.2'
 author: DavidSW
@@ -69,8 +69,8 @@ commands:
     usage: /<command>
     permission: diawars.use
   admin:
-    description: Admin-Befehle (Reload, Inventar-Inspektion, Log, Bug-, Report-, Mod-Anfrage-, Event-, PvP-, Lobby-Verwaltung und Serverstart-Countdown, Server-Nachrichten, Bilder, Config). Ohne Argumente öffnet die Diawars Admin-Mod die Admin-GUI.
-    usage: /<command> <reload|inv|log|bug|report|mods|event|pvp|lobby|countdown|msg|image|config>
+    description: Admin-Befehle (Reload, Inventar-Inspektion, Log, Bug-, Report-, Mod-Anfrage-, Event-, PvP-, Lobby-Verwaltung, Serverstart-Countdown und Bestenlisten, Server-Nachrichten, Bilder, Config). Ohne Argumente öffnet die Diawars Admin-Mod die Admin-GUI.
+    usage: /<command> <reload|inv|log|bug|report|mods|event|pvp|lobby|countdown|leaderboard|msg|image|config>
     permission: diawars.admin
   countdown:
     description: Zeigt die Zeit bis zum Serverstart (sofern ein Countdown läuft)

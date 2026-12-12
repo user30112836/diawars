@@ -4,8 +4,11 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.managers.BugManager
 import de.davidsw.diawars.managers.CountdownManager
 import de.davidsw.diawars.managers.EventManager
+import de.davidsw.diawars.managers.LeaderboardManager
 import de.davidsw.diawars.managers.Team
 import de.davidsw.diawars.stores.EventState
+import de.davidsw.diawars.stores.LeaderboardCategory
+import de.davidsw.diawars.stores.LeaderboardPeriod
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -47,6 +50,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "pvp" -> handlePvp(sender, args.drop(1))
             "lobby" -> handleLobby(sender, args.drop(1))
             "countdown" -> handleCountdown(sender, args.drop(1))
+            "leaderboard" -> handleLeaderboard(sender, args.drop(1))
             "msg" -> handleMsg(sender, args.drop(1))
             "image" -> handleImage(sender, args.drop(1))
             "menu" -> handleMenu(sender, args.drop(1))
@@ -786,6 +790,208 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         )
     }
 
+    // ------------------------------------------------------------------
+    // leaderboards (Bestenlisten)
+    // ------------------------------------------------------------------
+
+    private fun handleLeaderboard(sender: CommandSender, args: List<String>) {
+        val manager = plugin.leaderboardManager
+
+        fun categoriesArg(arg: String?): List<LeaderboardCategory>? = when {
+            arg == null || arg.equals("all", true) -> LeaderboardCategory.entries
+            else -> LeaderboardCategory.fromInput(arg)?.let { listOf(it) }
+        }
+
+        fun amountArg(arg: String?): Int? =
+            arg?.toIntOrNull()?.takeIf { it in 0..100_000 }
+
+        when (args.getOrNull(0)?.lowercase()) {
+            "status" -> {
+                val lines = buildString {
+                    for (period in LeaderboardPeriod.entries) {
+                        val start = manager.currentPeriodStart(period)
+                        val stopped = LeaderboardCategory.entries
+                            .filter { !manager.isRunning(period, start, it) }
+                            .joinToString(", ") { it.label }
+                        append("<yellow>${period.label}</yellow><gray> (${escape(manager.periodLabel(period, start))})</gray>")
+                        append(" <gray>– Frist:</gray> <white>${escape(manager.deadlineLabel(period, start))}</white>")
+                        if (stopped.isNotEmpty()) {
+                            append(" <red>(beendet: $stopped – keine Preise)</red>")
+                        }
+                        append("\n")
+                    }
+                }
+                sender.sendMessage(mm("<gold>=== Bestenlisten-Status ===</gold>\n$lines"))
+            }
+
+            "prizes" -> {
+                val category = args.getOrNull(1)?.let { LeaderboardCategory.fromInput(it) }
+                val period = args.getOrNull(2)?.let { LeaderboardPeriod.fromInput(it) }
+                if ((args.size >= 2 && category == null) || (args.size >= 3 && period == null)) {
+                    sender.sendMessage(mm("<red>Unbekannte Kategorie/Zeitraum! Erlaubt: ${LeaderboardCategory.entries.joinToString(", ") { it.key }} und day|week|month.</red>"))
+                    return
+                }
+                val sb = StringBuilder("<gold>=== Bestenlisten-Preise (Diamanten) ===</gold>")
+                for (cat in if (category != null) listOf(category) else LeaderboardCategory.entries) {
+                    for (per in if (period != null) listOf(period) else LeaderboardPeriod.entries) {
+                        val p = manager.prizes(cat, per)
+                        sb.append("\n<white>${escape(cat.label)}</white> <gray>(${per.label}):</gray> " +
+                            "<yellow>1. ${p.getOrElse(0) { 0 }}</yellow> · <yellow>2. ${p.getOrElse(1) { 0 }}</yellow> · <yellow>3. ${p.getOrElse(2) { 0 }}</yellow>")
+                    }
+                }
+                if (category == LeaderboardCategory.DEATHS || (category == null && period == null)) {
+                    val per = period ?: LeaderboardPeriod.DAY
+                    sb.append("\n<gray>Tode-Mindestspielzeit: Tag ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.DAY).toInt())}" +
+                        " · Woche ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.WEEK).toInt())}" +
+                        " · Monat ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(LeaderboardPeriod.MONTH).toInt())} (ohne AFK)</gray>")
+                }
+                sender.sendMessage(mm(sb.toString()))
+            }
+
+            "prize" -> {
+                val category = LeaderboardCategory.fromInput(args.getOrNull(1))
+                val period = LeaderboardPeriod.fromInput(args.getOrNull(2))
+                val place = args.getOrNull(3)?.toIntOrNull()
+                val amount = amountArg(args.getOrNull(4))
+                if (category == null || period == null || place == null || place !in 1..3 || amount == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin leaderboard prize <kategorie> <day|week|month> <1|2|3> <anzahl></red>"))
+                    return
+                }
+                manager.setPrize(category, period, place, amount)
+                sender.sendMessage(mm("<green>✓ Preis gesetzt: ${escape(category.label)} (${period.label}), Platz $place = <yellow>$amount</yellow> Diamanten (leaderboards.yml).</green>"))
+            }
+
+            "setprizes" -> {
+                val category = LeaderboardCategory.fromInput(args.getOrNull(1))
+                val period = LeaderboardPeriod.fromInput(args.getOrNull(2))
+                val amounts = listOfNotNull(amountArg(args.getOrNull(3)), amountArg(args.getOrNull(4)), amountArg(args.getOrNull(5)))
+                if (category == null || period == null || amounts.size != 3) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin leaderboard setprizes <kategorie> <day|week|month> <platz1> <platz2> <platz3></red>"))
+                    return
+                }
+                manager.setPrizes(category, period, amounts)
+                sender.sendMessage(mm("<green>✓ Preise gesetzt: ${escape(category.label)} (${period.label}) = <yellow>${amounts.joinToString(" / ")}</yellow> Diamanten (leaderboards.yml).</green>"))
+            }
+
+            "stop" -> {
+                val period = LeaderboardPeriod.fromInput(args.getOrNull(1))
+                val categories = categoriesArg(args.getOrNull(2))
+                if (period == null || categories == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin leaderboard stop <day|week|month> [kategorie|all] – die Runde zahlt dann nichts aus und startet zur nächsten Frist neu.</red>"))
+                    return
+                }
+                val stopped = manager.stopCurrent(period, categories, sender.name)
+                if (stopped.isEmpty()) {
+                    sender.sendMessage(mm("<yellow>Keine laufende ${period.label}-Runde zum Anhalten (schon beendet oder ausgezahlt).</yellow>"))
+                } else {
+                    sender.sendMessage(mm("<green>✓ ${period.label}-Runde angehalten: ${escape(stopped.joinToString(", ") { it.label })} – keine Preise, Neustart zur nächsten Frist.</green>"))
+                }
+            }
+
+            "paynow" -> {
+                val period = LeaderboardPeriod.fromInput(args.getOrNull(1))
+                val categories = categoriesArg(args.getOrNull(2))
+                if (period == null || categories == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin leaderboard paynow <day|week|month> [kategorie|all]</red>"))
+                    return
+                }
+                if (period == LeaderboardPeriod.MONTH && categories.size == LeaderboardCategory.entries.size) {
+                    finishMonthMessage(sender, manager.finishMonth(sender.name))
+                    return
+                }
+                val start = manager.currentPeriodStart(period)
+                for (category in categories) {
+                    when (manager.payout(period, start, category, updatedBy = sender.name)) {
+                        LeaderboardManager.PayoutOutcome.PAID ->
+                            sender.sendMessage(mm("<green>✓ ${escape(category.label)} (${period.label}) sofort ausgezahlt.</green>"))
+                        LeaderboardManager.PayoutOutcome.EMPTY ->
+                            sender.sendMessage(mm("<yellow>${escape(category.label)} (${period.label}): keine Preisträger – Runde als ausgezahlt markiert.</yellow>"))
+                        LeaderboardManager.PayoutOutcome.STOPPED ->
+                            sender.sendMessage(mm("<red>${escape(category.label)} (${period.label}) ist angehalten und zahlt nichts aus.</red>"))
+                        LeaderboardManager.PayoutOutcome.ALREADY_DONE ->
+                            sender.sendMessage(mm("<yellow>${escape(category.label)} (${period.label}) war schon beendet.</yellow>"))
+                        LeaderboardManager.PayoutOutcome.CANCELLED ->
+                            sender.sendMessage(mm("<yellow>${escape(category.label)} (${period.label}) abgebrochen.</yellow>"))
+                    }
+                }
+            }
+
+            "finishmonth", "finish" -> {
+                if (args.getOrNull(1) != null && !args.getOrNull(1).equals("month", true)) {
+                    sendLeaderboardHelp(sender)
+                    return
+                }
+                finishMonthMessage(sender, manager.finishMonth(sender.name))
+            }
+
+            "newseason" -> {
+                if (manager.newSeason(sender.name)) {
+                    sender.sendMessage(mm("<green>✓ Neue Monats-Saison gestartet – die Monats-Bestenliste zählt ab heute neu.</green>"))
+                } else {
+                    sender.sendMessage(mm("<red>Der Monat läuft noch. Erst mit <yellow>/admin leaderboard finishmonth</yellow> beenden.</red>"))
+                }
+            }
+
+            "list" -> {
+                val category = LeaderboardCategory.fromInput(args.getOrNull(1)) ?: LeaderboardCategory.PLAYTIME
+                val period = LeaderboardPeriod.fromInput(args.getOrNull(2)) ?: LeaderboardPeriod.DAY
+                val limit = (args.getOrNull(3)?.toIntOrNull() ?: 10).coerceIn(1, 50)
+                val start = manager.currentPeriodStart(period)
+                val status = manager.periodStatus(period, start, category)?.name ?: "ACTIVE"
+                val lines = manager.standings(period, start, category).take(limit).joinToString("\n") { standing ->
+                    "<gray>#${standing.place}</gray> <white>${escape(manager.playerName(standing.player))}</white><gray>:</gray> <yellow>${manager.formatValue(category, standing.value)}</yellow>"
+                }
+                sender.sendMessage(mm(
+                    "<gold>=== ${escape(category.label)} (${escape(period.label)}) ===</gold> " +
+                        "<gray>${escape(manager.periodLabel(period, start))} · Frist: ${escape(manager.deadlineLabel(period, start))} · Status: $status</gray>\n" +
+                        (lines.ifEmpty { "<gray>Noch keine Wertungen.</gray>" }) +
+                        if (category == LeaderboardCategory.DEATHS) {
+                            "\n<gray>Mindestspielzeit (ohne AFK): ${manager.formatValue(LeaderboardCategory.PLAYTIME, manager.deathsMinPlaytimeSeconds(period).toInt())}</gray>"
+                        } else {
+                            ""
+                        },
+                ))
+            }
+
+            else -> sendLeaderboardHelp(sender)
+        }
+    }
+
+    private fun finishMonthMessage(sender: CommandSender, outcome: LeaderboardManager.PayoutOutcome) {
+        when (outcome) {
+            LeaderboardManager.PayoutOutcome.PAID ->
+                sender.sendMessage(mm("<green>✓ Monats-Bestenliste beendet und Preise ausgezahlt. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</green>"))
+            LeaderboardManager.PayoutOutcome.CANCELLED ->
+                sender.sendMessage(mm("<yellow>Monats-Bestenliste beendet. Angehaltete Kategorien erhielten keine Preise, laufende wurden ausgezahlt.</yellow>"))
+            LeaderboardManager.PayoutOutcome.ALREADY_DONE ->
+                sender.sendMessage(mm("<yellow>Die Monats-Saison ist schon beendet. Mit <yellow>/admin leaderboard newseason</yellow> startet eine neue Saison.</yellow>"))
+            LeaderboardManager.PayoutOutcome.EMPTY ->
+                sender.sendMessage(mm("<yellow>Monats-Bestenliste beendet – keine Preisträger.</yellow>"))
+            LeaderboardManager.PayoutOutcome.STOPPED ->
+                sender.sendMessage(mm("<red>Monat ist angehalten – keine Auszahlung.</red>"))
+        }
+    }
+
+    private fun sendLeaderboardHelp(sender: CommandSender) {
+        sender.sendMessage(
+            mm(
+                """
+                <gold>=== Bestenlisten (Leaderboards) ===</gold>
+                <yellow>/admin leaderboard status</yellow><gray> - Laufende Runden, Fristen und angehaltene Runden anzeigen</gray>
+                <yellow>/admin leaderboard prizes [kategorie] [day|week|month]</yellow><gray> - Preise (Diamanten pro Platz) anzeigen, Datei leaderboards.yml</gray>
+                <yellow>/admin leaderboard prize <kategorie> <day|week|month> <1|2|3> <anzahl></yellow><gray> - Einen Preis ändern</gray>
+                <yellow>/admin leaderboard setprizes <kategorie> <day|week|month> <platz1> <platz2> <platz3></yellow><gray> - Alle drei Preise einer Kategorie setzen (Admin-GUI)</gray>
+                <yellow>/admin leaderboard stop <day|week|month> [kategorie|all]</yellow><gray> - Laufende Runde anhalten: keine Preise, Neustart zur nächsten Frist</gray>
+                <yellow>/admin leaderboard paynow <day|week|month> [kategorie|all]</yellow><gray> - Runde sofort auszahlen und beenden</gray>
+                <yellow>/admin leaderboard finishmonth</yellow><gray> - Monat (Saison) jetzt beenden und auszahlen</gray>
+                <yellow>/admin leaderboard newseason</yellow><gray> - Neue Monats-Saison starten (nur nach finishmonth)</gray>
+                <yellow>/admin leaderboard list <kategorie> <day|week|month> [anzahl]</yellow><gray> - Aktuelle Rangliste anzeigen</gray>
+                <gray>Kategorien: advancements, playtime, kills, deaths. Tag/Woche zahlen automatisch zur Frist aus, der Monat nur manuell.</gray>
+                """.trimIndent(),
+            ),
+        )
+    }
+
     private fun sendLobbyHelp(sender: CommandSender) {
         sender.sendMessage(
             mm(
@@ -1415,6 +1621,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin pvp <spieler|all> <on|off></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
                 <yellow>/admin countdown start [dauer]|at <zeit>|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
+                <yellow>/admin leaderboard status|prizes|prize|setprizes|stop|paynow|finishmonth|newseason|list</yellow><gray> - Bestenlisten-Preise (leaderboards.yml), Runden anhalten/auszahlen, Monat beenden</gray>
                 <yellow>/admin msg <spieler|team-a|team-b|all> <nachricht></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit <inc|dec> <spieler></yellow><gray> - Bildlimit ändern</gray>
                 <yellow>/admin image list [spieler]</yellow><gray> - Bilder-Übersicht</gray>
@@ -1446,7 +1653,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "msg", "image", "vault", "config", "playtime", "realtime")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "leaderboard", "msg", "image", "vault", "config", "playtime", "realtime")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1549,6 +1756,36 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 }
                 if (args.size == 3 && args[1].equals("start", ignoreCase = true)) {
                     return listOf("30s", "1m", "5m", "10m", "30m", "1h").filter { it.startsWith(args[2].lowercase()) }
+                }
+            }
+
+            "leaderboard" -> {
+                val categories = LeaderboardCategory.entries.map { it.key } + listOf("all")
+                val periods = LeaderboardPeriod.entries.map { it.key }
+                if (args.size == 2) {
+                    return listOf("status", "prizes", "prize", "setprizes", "stop", "paynow", "finishmonth", "newseason", "list")
+                        .filter { it.startsWith(args[1].lowercase()) }
+                }
+                if (args.size == 3) {
+                    return when (args[1].lowercase()) {
+                        "prizes", "prize", "setprizes", "list" -> categories.filter { it.startsWith(args[2].lowercase()) }
+                        "stop", "paynow" -> periods.filter { it.startsWith(args[2].lowercase()) }
+                        else -> emptyList()
+                    }
+                }
+                if (args.size == 4) {
+                    return when (args[1].lowercase()) {
+                        "prizes", "list" -> periods.filter { it.startsWith(args[3].lowercase()) }
+                        "prize", "setprizes" -> periods.filter { it.startsWith(args[3].lowercase()) }
+                        "stop", "paynow" -> categories.filter { it.startsWith(args[3].lowercase()) }
+                        else -> emptyList()
+                    }
+                }
+                if (args.size == 5 && args[1].equals("prize", true)) {
+                    return listOf("1", "2", "3").filter { it.startsWith(args[4]) }
+                }
+                if (args.size == 5 && args[1].equals("list", true)) {
+                    return listOf("5", "10", "20").filter { it.startsWith(args[4]) }
                 }
             }
 

@@ -29,6 +29,7 @@ import de.davidsw.diawars.listeners.EventListener
 import de.davidsw.diawars.listeners.HandshakeListener
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.InventoryInspectListener
+import de.davidsw.diawars.listeners.LeaderboardListener
 import de.davidsw.diawars.listeners.LobbyListener
 import de.davidsw.diawars.listeners.MenuListener
 import de.davidsw.diawars.listeners.MessageListener
@@ -57,6 +58,7 @@ import de.davidsw.diawars.managers.DiamondScoreboardManager
 import de.davidsw.diawars.managers.EventManager
 import de.davidsw.diawars.managers.ImageManager
 import de.davidsw.diawars.managers.InventoryInspectManager
+import de.davidsw.diawars.managers.LeaderboardManager
 import de.davidsw.diawars.managers.LobbyManager
 import de.davidsw.diawars.managers.MenuGuiManager
 import de.davidsw.diawars.managers.MenuManager
@@ -100,6 +102,7 @@ import de.davidsw.diawars.stores.ImageDisplayNameStore
 import de.davidsw.diawars.stores.ImageLimitStore
 import de.davidsw.diawars.stores.ImageMapStore
 import de.davidsw.diawars.stores.ImageSplitPatternStore
+import de.davidsw.diawars.stores.LeaderboardStore
 import de.davidsw.diawars.stores.MenuLayoutStore
 import de.davidsw.diawars.stores.MessageStore
 import de.davidsw.diawars.stores.ModRequestStore
@@ -167,6 +170,7 @@ class Store(
     val menuLayoutStore: MenuLayoutStore,
     val playtimeStore: PlaytimeStore,
     val countdownStore: CountdownStore,
+    val leaderboardStore: LeaderboardStore,
 ) {
     // reportShotStore is missing here on purpose: screenshots are written inline
     // on upload (custody write), so there is nothing to flush periodically.
@@ -176,7 +180,7 @@ class Store(
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore, countdownStore,
+        modRequestStore, diamondLogStore, menuLayoutStore, playtimeStore, countdownStore, leaderboardStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -216,6 +220,7 @@ class Diawars : JavaPlugin() {
     lateinit var adminGuiManager: AdminGuiManager
     lateinit var playtimeManager: PlaytimeManager
     lateinit var menuGuiManager: MenuGuiManager
+    lateinit var leaderboardManager: LeaderboardManager
 
     lateinit var store: Store
     lateinit var menu: Menu
@@ -260,6 +265,7 @@ class Diawars : JavaPlugin() {
             menuLayoutStore = MenuLayoutStore(this),
             playtimeStore = PlaytimeStore(this),
             countdownStore = CountdownStore(this),
+            leaderboardStore = LeaderboardStore(this),
         )
 
         zoneManager = ZoneManager(this)
@@ -295,6 +301,7 @@ class Diawars : JavaPlugin() {
         adminGuiManager = AdminGuiManager(this)
         playtimeManager = PlaytimeManager(this)
         menuGuiManager = MenuGuiManager(this)
+        leaderboardManager = LeaderboardManager(this)
 
         menu = Menu(
             mainMenu = MainMenu(this),
@@ -324,6 +331,7 @@ class Diawars : JavaPlugin() {
         countdownManager.restore()
         afkManager.start()
         playtimeManager.start()
+        leaderboardManager.start()
         imageManager.restoreMapRenderers()
         recipeManager.registerRecipes()
 
@@ -331,6 +339,7 @@ class Diawars : JavaPlugin() {
         server.pluginManager.registerEvents(PlayerRespawnListener(this), this)
         server.pluginManager.registerEvents(PlayerSpawnChangeListener(this), this)
         server.pluginManager.registerEvents(PlaytimeListener(this), this)
+        server.pluginManager.registerEvents(LeaderboardListener(this), this)
         server.pluginManager.registerEvents(PvPListener(this), this)
         server.pluginManager.registerEvents(DiamondLimitListener(this), this)
         server.pluginManager.registerEvents(ContainerExplosionListener(this), this)
@@ -440,6 +449,7 @@ class Diawars : JavaPlugin() {
 
     fun reloadPluginConfigs() {
         reloadConfig()
+        leaderboardManager.loadConfig()
         teamManager.loadTeamsFromConfig()
         vaultManager.loadFromConfig()
         modWhitelistManager.loadFromConfig()

@@ -485,6 +485,51 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v15: leaderboards. Daily counters are the only stored values; week and
+        // month standings are sums over day ranges. Period rows carry the
+        // ACTIVE/STOPPED/PAID/DONE state per category (a missing row means the
+        // period simply runs), payouts record every prize handed out.
+        listOf(
+            """
+            CREATE TABLE leaderboard_daily (
+                player    TEXT NOT NULL,
+                category  TEXT NOT NULL,
+                day_start INTEGER NOT NULL,
+                value     INTEGER NOT NULL,
+                PRIMARY KEY (player, category, day_start)
+            )
+            """.trimIndent(),
+            "CREATE INDEX leaderboard_daily_player ON leaderboard_daily(player)",
+            """
+            CREATE TABLE leaderboard_periods (
+                period_type  TEXT NOT NULL,
+                period_start INTEGER NOT NULL,
+                category     TEXT NOT NULL,
+                status       TEXT NOT NULL,
+                updated_at   INTEGER NOT NULL,
+                updated_by   TEXT,
+                PRIMARY KEY (period_type, period_start, category)
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE leaderboard_payouts (
+                period_type  TEXT NOT NULL,
+                period_start INTEGER NOT NULL,
+                category     TEXT NOT NULL,
+                player       TEXT NOT NULL,
+                place_rank   INTEGER NOT NULL,
+                amount       INTEGER NOT NULL,
+                paid_at      INTEGER NOT NULL,
+                PRIMARY KEY (period_type, period_start, category, player)
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE leaderboard_meta (
+                meta_key TEXT PRIMARY KEY,
+                value    TEXT NOT NULL
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {

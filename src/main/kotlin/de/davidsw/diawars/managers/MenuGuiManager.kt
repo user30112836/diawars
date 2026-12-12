@@ -9,6 +9,8 @@ import de.davidsw.diawars.menu.EditableMenus
 import de.davidsw.diawars.menu.MenuLayout
 import de.davidsw.diawars.stores.EventPotionEffect
 import de.davidsw.diawars.stores.EventState
+import de.davidsw.diawars.stores.LeaderboardCategory
+import de.davidsw.diawars.stores.LeaderboardPeriod
 import de.davidsw.diawars.stores.PlaytimeMode
 import de.davidsw.diawars.stores.ScoreboardComponent
 import de.davidsw.diawars.stores.ScoreboardPreference
@@ -115,6 +117,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         "scoreboard" -> buildScoreboard(player)
         "events" -> buildEvents(player)
         "event_config" -> buildEventConfig(player)
+        "leaderboard" -> buildLeaderboard(player, filter)
         "image" -> buildImage(player, filter)
         "editor" -> buildEditor(player, filter)
         else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
@@ -218,6 +221,12 @@ class MenuGuiManager(private val plugin: Diawars) {
             "Spielen: ${plugin.playtimeManager.formatDuration(playtimeModes[PlaytimeMode.PLAYING] ?: 0L)}",
             "Bauen: ${plugin.playtimeManager.formatDuration(playtimeModes[PlaytimeMode.BUILDING] ?: 0L)}",
             "Aktuelle Sitzung: ${playtimeSession?.let { plugin.playtimeManager.formatDuration(it) } ?: "offline"}",
+        ))
+
+        btn("leaderboard", "Bestenliste", "nether_star", listOf(
+            "Fortschritte, Spielzeit, Gegnerkills & Tode",
+            "Preise täglich, wöchentlich & monatlich",
+            "Die Top 3 erhalten Diamanten",
         ))
 
         if (bedrock) {
@@ -984,6 +993,74 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     /**
+     * Leaderboard section; filter is "category|period|page". Only the requested
+     * page of the ranked standings goes over the wire (page size is the row
+     * count the client screen reported), plus the viewer's own standing, the
+     * prizes and the deadline of the selected round.
+     */
+    private fun buildLeaderboard(player: Player, filter: String): JsonObject {
+        val parts = filter.split("|")
+        val category = LeaderboardCategory.fromKey(parts.getOrNull(0)) ?: LeaderboardCategory.ADVANCEMENTS
+        val period = LeaderboardPeriod.fromKey(parts.getOrNull(1)) ?: LeaderboardPeriod.DAY
+        val requestedPage = parts.getOrNull(2)?.toIntOrNull() ?: 0
+
+        val manager = plugin.leaderboardManager
+        val periodStart = manager.currentPeriodStart(period)
+        val standings = manager.standings(period, periodStart, category)
+        val pageSize = reportedRows(player).coerceIn(1, 12)
+        val totalPages = if (standings.isEmpty()) 1 else ((standings.size - 1) / pageSize) + 1
+        val safePage = requestedPage.coerceIn(0, totalPages - 1)
+
+        val items = JsonArray()
+        standings.drop(safePage * pageSize).take(pageSize).forEach { standing ->
+            val team = plugin.teamManager.getPlayerTeam(standing.player)
+            items.add(JsonObject().apply {
+                addProperty("rank", standing.place)
+                addProperty("uuid", standing.player.toString())
+                addProperty("name", manager.playerName(standing.player))
+                addProperty("value", standing.value)
+                addProperty("formatted", manager.formatValue(category, standing.value))
+                addProperty("team", team?.displayName ?: "")
+                addProperty("teamKey", team?.name ?: "")
+                addProperty("me", standing.player == player.uniqueId)
+            })
+        }
+
+        val mine = standings.firstOrNull { it.player == player.uniqueId }
+        val myValue = manager.valueOf(period, periodStart, category, player.uniqueId)
+        val minPlaytime = if (category == LeaderboardCategory.DEATHS) {
+            manager.deathsMinPlaytimeSeconds(period)
+        } else {
+            0L
+        }
+
+        return JsonObject().apply {
+            addProperty("title", "Bestenliste")
+            addProperty("category", category.key)
+            addProperty("categoryLabel", category.label)
+            addProperty("period", period.key)
+            addProperty("periodLabel", manager.periodLabel(period, periodStart))
+            addProperty("periodStartEpochSeconds", periodStart)
+            addProperty("deadlineEpochSeconds", manager.deadlineEpochSeconds(period, periodStart))
+            addProperty("deadlineLabel", manager.deadlineLabel(period, periodStart))
+            addProperty("serverNowEpochSeconds", System.currentTimeMillis() / 1000)
+            addProperty("status", manager.periodStatus(period, periodStart, category)?.name ?: "ACTIVE")
+            addProperty("lessIsBetter", category.lessIsBetter)
+            addProperty("hint", manager.hintText(category))
+            addProperty("minPlaytimeSeconds", minPlaytime)
+            addProperty("minPlaytimeLabel", manager.formatValue(LeaderboardCategory.PLAYTIME, minPlaytime.toInt()))
+            add("prizes", JsonArray().apply { manager.prizes(category, period).forEach { add(it) } })
+            addProperty("page", safePage)
+            addProperty("totalPages", totalPages)
+            addProperty("total", standings.size)
+            addProperty("myRank", mine?.place ?: 0)
+            addProperty("myValue", myValue)
+            addProperty("myFormatted", manager.formatValue(category, myValue))
+            add("items", items)
+        }
+    }
+
+    /**
      * Sends one 128x128 map thumbnail for the requesting player's own gallery
      * image. Direct owner/file addressing stays admin-only everywhere else —
      * here the owner is always the player who sent the request.
@@ -1134,6 +1211,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             "report" -> plugin.reportManager.openDialog(player)
             "bug" -> plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.BUG_REPORT)
             "playtime" -> plugin.playtimeManager.openStats(player)
+            "leaderboard" -> openGui(player, "leaderboard")
             "mods" -> {
                 if (BedrockUtil.isBedrock(player)) return
                 plugin.modWhitelistManager.openDialog(player)

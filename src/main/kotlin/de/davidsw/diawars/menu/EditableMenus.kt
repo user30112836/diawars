@@ -59,6 +59,7 @@ object EditableMenus {
         displayName = "Hauptmenü",
         buttons = listOf(
             MenuButton("images", 20, Material.FILLED_MAP, "Bilder", LEVEL_SECONDARY),
+            MenuButton("leaderboard", 21, Material.NETHER_STAR, "Bestenliste", LEVEL_SECONDARY),
             MenuButton("events", 22, Material.BEACON, "Events", LEVEL_CORE),
             MenuButton("lobby", 24, Material.LIME_BED, "Lobby", LEVEL_CORE),
             MenuButton("settings", 29, Material.COMPARATOR, "Einstellungen", LEVEL_CORE),

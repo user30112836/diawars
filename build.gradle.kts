@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "de.davidsw"
-version = "6.0-beta"
+version = "6.1-beta"
 
 repositories {
     mavenCentral()

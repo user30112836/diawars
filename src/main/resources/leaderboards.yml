@@ -1,0 +1,66 @@
+# Bestenlisten (Leaderboards) – Preise in Diamanten pro Platz und Zeitraum.
+# Platz 1/2/3 je Kategorie und Zeitraum. Bei Gleichstand erhalten alle
+# Gleichplatzierten den Preis dieses Platzes (der naechste Platz wird
+# uebersprungen). Kann auch ueber /admin leaderboard und die Admin-GUI
+# angepasst werden.
+prizes:
+  advancements:
+    day:
+      1: 10
+      2: 5
+      3: 2
+    week:
+      1: 20
+      2: 10
+      3: 5
+    month:
+      1: 70
+      2: 50
+      3: 30
+  playtime:
+    day:
+      1: 5
+      2: 3
+      3: 2
+    week:
+      1: 15
+      2: 10
+      3: 5
+    month:
+      1: 75
+      2: 50
+      3: 20
+  kills:
+    day:
+      1: 10
+      2: 3
+      3: 2
+    week:
+      1: 25
+      2: 10
+      3: 5
+    month:
+      1: 100
+      2: 20
+      3: 5
+  deaths:
+    day:
+      1: 5
+      2: 2
+      3: 1
+    week:
+      1: 15
+      2: 10
+      3: 5
+    month:
+      1: 60
+      2: 40
+      3: 20
+
+# Mindest-Spielzeit (ohne AFK-Zeit, in Sekunden) fuer die Tode-Bestenliste:
+# Spieler unter diesem Wert werden bei "Tode" nicht gewertet (0 Tode zaehlen
+# nur mit genug Spielzeit als Leistung).
+deaths-min-playtime-seconds:
+  day: 3600
+  week: 18000
+  month: 54000

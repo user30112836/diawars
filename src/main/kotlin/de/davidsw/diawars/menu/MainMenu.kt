@@ -23,6 +23,7 @@ class MainMenu(private val plugin: Diawars) {
         const val BUTTON_REPORT = "report"
         const val BUTTON_BUG_REPORT = "bug"
         const val BUTTON_PLAYTIME = "playtime"
+        const val BUTTON_LEADERBOARD = "leaderboard"
         const val BUTTON_MODS = "mods"
         const val BUTTON_CLIENT_MENU = "client_menu"
     }
@@ -225,6 +226,31 @@ class MainMenu(private val plugin: Diawars) {
             glow = false,
         ))
 
+        // Leaderboards live in the client-mod menu; from here the button only
+        // switches over (or explains why it cannot).
+        if (plugin.menuGuiManager.canOpenGui(player)) {
+            place(inv, layout, BUTTON_LEADERBOARD, item(
+                material = Material.NETHER_STAR,
+                name = mm("<gold><bold>Bestenliste</bold></gold>"),
+                lore = listOf(
+                    mm("<gray>Fortschritte, Spielzeit, Gegnerkills & Tode</gray>"),
+                    mm("<gray>Die Top 3 erhalten Diamanten</gray>"),
+                    mm(""),
+                    mm("<yellow>Klicken zum Öffnen (Client-Mod)</yellow>"),
+                ),
+                glow = true,
+            ))
+        } else {
+            place(inv, layout, BUTTON_LEADERBOARD, item(
+                material = Material.BARRIER,
+                name = mm("<gray><bold>Bestenliste</bold></gray>"),
+                lore = listOf(
+                    mm("<gray>Nur im Client-Mod-Menü verfügbar</gray>"),
+                ),
+                glow = false,
+            ))
+        }
+
         // Mod whitelist (disabled on Bedrock: no client mod for the dialog
         // and its requests)
         if (BedrockUtil.isBedrock(player)) {
@@ -327,6 +353,16 @@ class MainMenu(private val plugin: Diawars) {
             BUTTON_PLAYTIME -> {
                 player.closeInventory()
                 plugin.playtimeManager.openStats(player)
+            }
+
+            BUTTON_LEADERBOARD -> {
+                if (plugin.menuGuiManager.canOpenGui(player)) {
+                    player.closeInventory()
+                    plugin.menuGuiManager.openGui(player, "leaderboard")
+                } else {
+                    player.closeInventory()
+                    player.sendMessage(mm("<yellow>Die Bestenliste ist nur im Client-Mod-Menü verfügbar.</yellow>"))
+                }
             }
 
             BUTTON_MODS -> {

@@ -7,6 +7,8 @@ import de.davidsw.diawars.listeners.AdminModListener
 import de.davidsw.diawars.managers.Team
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.EventState
+import de.davidsw.diawars.stores.LeaderboardCategory
+import de.davidsw.diawars.stores.LeaderboardPeriod
 import de.davidsw.diawars.util.DateTimeParser
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.PlayerNameCache
@@ -172,6 +174,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "playtime" -> buildPlaytime(filter)
         "realtime" -> buildRealtime()
         "countdown" -> buildCountdown()
+        "leaderboard" -> buildLeaderboard()
         else -> null
     }
 
@@ -206,6 +209,58 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("defaultSeconds", plugin.config.getInt("countdown.default-seconds", 600))
         addProperty("lobbyLocked", plugin.lobbyManager.locked)
         addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
+    }
+
+    /**
+     * Leaderboard administration data: every period with its deadline, and per
+     * category its round status, prizes and current top standings. The admin
+     * screen edits prizes and stops/pays rounds through the plain
+     * {@code /admin leaderboard ...} commands.
+     */
+    private fun buildLeaderboard(): JsonObject {
+        val manager = plugin.leaderboardManager
+        val periods = JsonArray()
+        for (period in LeaderboardPeriod.entries) {
+            val periodStart = manager.currentPeriodStart(period)
+            val categories = JsonArray()
+            for (category in LeaderboardCategory.entries) {
+                val top = JsonArray()
+                manager.standings(period, periodStart, category).take(10).forEach { standing ->
+                    top.add(JsonObject().apply {
+                        addProperty("rank", standing.place)
+                        addProperty("name", manager.playerName(standing.player))
+                        addProperty("value", standing.value)
+                        addProperty("formatted", manager.formatValue(category, standing.value))
+                    })
+                }
+                categories.add(JsonObject().apply {
+                    addProperty("category", category.key)
+                    addProperty("label", category.label)
+                    addProperty("lessIsBetter", category.lessIsBetter)
+                    addProperty("status", manager.periodStatus(period, periodStart, category)?.name ?: "ACTIVE")
+                    addProperty("hint", manager.hintText(category))
+                    addProperty("minPlaytimeSeconds", manager.deathsMinPlaytimeSeconds(period))
+                    add("prizes", JsonArray().apply { manager.prizes(category, period).forEach { add(it) } })
+                    add("top", top)
+                })
+            }
+            periods.add(JsonObject().apply {
+                addProperty("type", period.key)
+                addProperty("label", period.label)
+                addProperty("periodStartEpochSeconds", periodStart)
+                addProperty("periodLabel", manager.periodLabel(period, periodStart))
+                addProperty("deadlineEpochSeconds", manager.deadlineEpochSeconds(period, periodStart))
+                addProperty("deadlineLabel", manager.deadlineLabel(period, periodStart))
+                add("categories", categories)
+            })
+        }
+        return JsonObject().apply {
+            addProperty("serverNowEpochSeconds", System.currentTimeMillis() / 1000)
+            addProperty("seasonStartEpochSeconds", plugin.store.leaderboardStore.seasonStartDayStart)
+            addProperty("seasonEndEpochSeconds", plugin.store.leaderboardStore.seasonEndDayStart ?: 0L)
+            addProperty("monthFinished", manager.monthFinished())
+            add("periods", periods)
+        }
     }
 
     private fun buildConfig(): JsonObject {
