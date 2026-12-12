@@ -13,6 +13,8 @@ import java.util.UUID
 data class ModEntry(
     var id: String = "",
     var version: String = "",
+    /** Proper display name reported by newer client mods; null/blank for older ones. */
+    var name: String? = null,
 )
 
 data class OldModEntry(
@@ -119,7 +121,11 @@ class ClientInfoStore(
                 version = dto.loaderVersion,
             )
 
-            val newMods = dto.mods
+            // Older client mods report no mod name; normalise once here so the
+            // rest of the plugin only ever sees a trimmed name or null.
+            val newMods = dto.mods.map { mod ->
+                mod.copy(name = mod.name?.trim()?.takeIf { it.isNotEmpty() })
+            }
             val newResourcePacks = dto.resourcePacks.orEmpty()
 
             val newShaderModInstalled = dto.shaderModInstalled == true

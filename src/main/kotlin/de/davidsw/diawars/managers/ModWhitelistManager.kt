@@ -20,6 +20,22 @@ import org.bukkit.entity.Player
 data class AllowedMod(val checkId: String, val displayName: String)
 
 /**
+ * One mod installed on a player's own client (from their last client_info),
+ * classified against the whitelist so admins can bulk-add the missing ones.
+ * [status] is "allowed", "library", "default" (always allowed, e.g. the
+ * Diawars client itself) or "missing". [suggestedDisplay] is the label the
+ * client mod should show for it: the mod's own reported name when available,
+ * otherwise a name derived from the check id.
+ */
+data class InstalledMod(
+    val checkId: String,
+    val version: String,
+    val reportedName: String?,
+    val suggestedDisplay: String,
+    val status: String,
+)
+
+/**
  * Mod whitelist: which client mods may join the server, shown to players as a
  * mod list and extensible through display-name requests.
  *
@@ -127,6 +143,70 @@ class ModWhitelistManager(private val plugin: Diawars) {
     fun isAllowed(modId: String): Boolean = modId.lowercase() in whitelist || modId.lowercase() in defaultMods
 
     fun findDisallowedMods(modIds: Collection<String>): Collection<String> = modIds.filter { !isAllowed(it) }
+
+    fun isLibraryMod(modId: String): Boolean = libraries.any { it.equals(modId, ignoreCase = true) }
+
+    /** Display name for a bulk-added mod: its own reported name, else [prettyName]. */
+    fun suggestedDisplayName(checkId: String, reportedName: String?): String =
+        reportedName?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() }?.take(80) ?: prettyName(checkId)
+
+    /** The player's own installed mods (last client_info), missing ones first. */
+    fun getInstalledMods(player: Player): List<InstalledMod> {
+        val allowedChecks = allowedMods.map { it.checkId.lowercase() }.toSet()
+        val libraryIds = libraries.map { it.lowercase() }.toSet()
+        val mods = plugin.store.clientInfoStore.get(player.uniqueId)?.activeMods.orEmpty()
+        return mods
+            .filter { it.id.isNotBlank() }
+            .distinctBy { it.id.lowercase() }
+            .map { mod ->
+                val lowered = mod.id.lowercase()
+                InstalledMod(
+                    checkId = mod.id,
+                    version = mod.version,
+                    reportedName = mod.name,
+                    suggestedDisplay = suggestedDisplayName(mod.id, mod.name),
+                    status = when {
+                        lowered in allowedChecks -> "allowed"
+                        lowered in libraryIds -> "library"
+                        lowered in defaultMods -> "default"
+                        else -> "missing"
+                    },
+                )
+            }
+            .sortedWith(
+                compareBy<InstalledMod> { if (it.status == "missing") 0 else 1 }
+                    .thenBy { it.suggestedDisplay.lowercase() },
+            )
+    }
+
+    /** True when the player has ever reported client info (installed list is usable). */
+    fun hasInstalledData(player: Player): Boolean =
+        plugin.store.clientInfoStore.get(player.uniqueId) != null
+
+    /** Chat listing of the player's own installed mods that are not whitelisted yet. */
+    fun formatInstalledMods(player: Player): List<String> {
+        if (!hasInstalledData(player)) {
+            return listOf(
+                "<red>Für dich liegen keine Installationsdaten vor. " +
+                        "Sie kommen aus deiner client_info (Diawars-Client-Mod).</red>",
+            )
+        }
+        val installed = getInstalledMods(player)
+        val missing = installed.filter { it.status == "missing" }
+        if (missing.isEmpty()) {
+            return listOf("<gray>Alle ${installed.size} installierten Mods sind bereits auf der Whitelist.</gray>")
+        }
+        val lines = mutableListOf(
+            "<gold>=== Installierte Mods ohne Whitelist (${missing.size}) ===</gold>",
+        )
+        missing.forEach { mod ->
+            lines += "<gray>- <white>${escape(mod.checkId)}</white> " +
+                    "(<yellow>${escape(mod.suggestedDisplay)}</yellow>)</gray>"
+        }
+        lines += "<gray>Nutze <white>/admin mods whitelist addinstalled [allowed|library]</white>, " +
+                "um sie alle hinzuzufügen.</gray>"
+        return lines
+    }
 
     // ------------------------------------------------------------------
     // whitelist dialog (main-menu button / /mods)
@@ -273,6 +353,69 @@ class ModWhitelistManager(private val plugin: Diawars) {
         )
     }
 
+
+    /**
+     * Sets (or creates) the label of an allowed mod — the name the client-mod
+     * whitelist dialog shows. Same effect as [addAllowedMod] with a display
+     * name, but named for the label-editing use case.
+     */
+    fun setDisplayName(check: String, display: String): String {
+        val label = display.trim().replace('\n', ' ')
+        if (label.isEmpty()) {
+            return "<red>Gib ein Label an: /admin mods whitelist label <check> <label></red>"
+        }
+        val existed = allowedMods.any { it.checkId.equals(check, ignoreCase = true) }
+        addAllowedMod(check.trim(), label)
+        return if (existed) {
+            "<green>✓ Label für <gold>${escape(check.trim())}</gold> auf " +
+                    "<gold>${escape(label)}</gold> gesetzt.</green>"
+        } else {
+            "<green>✓ Mod <gold>${escape(check.trim())}</gold> mit Label " +
+                    "<gold>${escape(label)}</gold> zur Whitelist hinzugefügt.</green>"
+        }
+    }
+
+    /**
+     * Bulk-adds every mod installed on the player's own client that is not
+     * whitelisted yet. As allowed mods they get their suggested display name
+     * as label (shown in the client-mod menu); as libraries only the id is
+     * stored. One config write for the whole batch.
+     */
+    fun addInstalledMods(player: Player, asLibrary: Boolean): String {
+        if (!hasInstalledData(player)) {
+            return "<red>Für dich liegen keine Installationsdaten vor. " +
+                    "Sie kommen aus deiner client_info (Diawars-Client-Mod).</red>"
+        }
+        val missing = getInstalledMods(player).filter { it.status == "missing" }
+        if (missing.isEmpty()) {
+            return "<yellow>Keine fehlenden Mods: Alle installierten Mods sind bereits auf der Whitelist.</yellow>"
+        }
+
+        val config = YamlConfiguration.loadConfiguration(whitelistFile)
+        if (asLibrary) {
+            val list = config.getStringList("libraries").toMutableList()
+            val known = list.map { it.lowercase() }.toMutableSet()
+            missing.forEach { mod ->
+                if (known.add(mod.checkId.lowercase())) list.add(mod.checkId)
+            }
+            config.set("libraries", list)
+            config.save(whitelistFile)
+            loadFromConfig()
+            val names = missing.joinToString(", ") { escape(it.checkId) }
+            return "<green>✓ <gold>${missing.size}</gold> Libraries hinzugefügt: <white>$names</white></green>"
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val raw = config.get("allowed_mods") as? MutableList<Any> ?: mutableListOf()
+        missing.forEach { mod ->
+            raw.add(mapOf("check" to mod.checkId, "display" to mod.suggestedDisplay))
+        }
+        config.set("allowed_mods", raw)
+        config.save(whitelistFile)
+        loadFromConfig()
+        val names = missing.joinToString(", ") { escape(it.suggestedDisplay) }
+        return "<green>✓ <gold>${missing.size}</gold> Mods mit Label hinzugefügt: <white>$names</white></green>"
+    }
 
     fun addAllowedMod(check: String, display: String?): String {
         val config = YamlConfiguration.loadConfiguration(whitelistFile)

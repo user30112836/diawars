@@ -156,7 +156,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "config" -> buildConfig()
         "teams" -> buildTeams()
         "vaults" -> buildVaults()
-        "whitelist" -> buildWhitelist()
+        "whitelist" -> buildWhitelist(admin)
         "config" -> buildConfig()
         "bugs" -> buildBugs(admin)
         "reports" -> buildReports(admin)
@@ -259,7 +259,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         return com.google.gson.JsonObject().apply { add("items", items) }
     }
 
-    private fun buildWhitelist(): JsonObject {
+    private fun buildWhitelist(admin: Player): JsonObject {
         val mods = com.google.gson.JsonArray()
         plugin.modWhitelistManager.getAllowedMods().forEach { m ->
             mods.add(com.google.gson.JsonObject().apply {
@@ -269,9 +269,27 @@ class AdminGuiManager(private val plugin: Diawars) {
         }
         val libs = com.google.gson.JsonArray()
         plugin.modWhitelistManager.getLibraries().forEach { libs.add(it) }
+        // The requesting admin's own installation (last client_info), so the
+        // GUI can offer every not-yet-whitelisted mod for bulk/per-mod adding
+        // with its suggested label.
+        val installed = com.google.gson.JsonArray()
+        var missingCount = 0
+        plugin.modWhitelistManager.getInstalledMods(admin).forEach { m ->
+            if (m.status == "missing") missingCount++
+            installed.add(com.google.gson.JsonObject().apply {
+                addProperty("id", m.checkId)
+                addProperty("version", m.version)
+                addProperty("name", m.reportedName ?: "")
+                addProperty("suggestedDisplay", m.suggestedDisplay)
+                addProperty("status", m.status)
+            })
+        }
         return com.google.gson.JsonObject().apply {
             add("mods", mods)
             add("libraries", libs)
+            add("installed", installed)
+            addProperty("hasInstalledData", plugin.modWhitelistManager.hasInstalledData(admin))
+            addProperty("missingCount", missingCount)
         }
     }
 

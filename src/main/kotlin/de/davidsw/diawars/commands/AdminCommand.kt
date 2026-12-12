@@ -341,6 +341,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <gold>=== Mod-Anfrage-Administration ===</gold>
                 <yellow>/admin mods list</yellow><gray> - Offene Mod-Anfragen auflisten</gray>
                 <yellow>/admin mods resolve <id></yellow><gray> - Anfrage als behandelt markieren</gray>
+                <yellow>/admin mods whitelist list|add|addinstalled|installed|label|remove|library</yellow><gray> - Whitelist verwalten (addinstalled/label aus der eigenen Installation)</gray>
                 """.trimIndent(),
             ),
         )
@@ -1216,17 +1217,17 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
     private fun handleModWhitelist(sender: CommandSender, args: List<String>) {
         if (args.isEmpty()) {
-            sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist list|add|remove|library ...</red>"))
+            sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist list|add|addinstalled|installed|label|remove|library ...</red>"))
             return
         }
         when (args[0].lowercase()) {
             "list" -> {
                 sender.sendMessage(mm("<gold>=== Erlaubte Mods ===</gold>"))
                 plugin.modWhitelistManager.getAllowedMods().forEach { m ->
-                    sender.sendMessage(mm("<gray>- ${m.checkId} = ${m.displayName}</gray>"))
+                    sender.sendMessage(mm("<gray>- ${escape(m.checkId)} = ${escape(m.displayName)}</gray>"))
                 }
                 sender.sendMessage(mm("<gold>=== Libraries ===</gold>"))
-                plugin.modWhitelistManager.getLibraries().forEach { id -> sender.sendMessage(mm("<gray>- $id</gray>")) }
+                plugin.modWhitelistManager.getLibraries().forEach { id -> sender.sendMessage(mm("<gray>- ${escape(id)}</gray>")) }
             }
             "add" -> {
                 if (args.size < 2) {
@@ -1237,6 +1238,35 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 val display = if (args.size > 2) args.drop(2).joinToString(" ") else null
                 sender.sendMessage(mm(plugin.modWhitelistManager.addAllowedMod(check, display)))
             }
+            "installed" -> {
+                if (sender !is Player) {
+                    sender.sendMessage(mm("<red>Dieser Befehl funktioniert nur als Spieler (eigene Installation).</red>"))
+                    return
+                }
+                plugin.modWhitelistManager.formatInstalledMods(sender).forEach { sender.sendMessage(mm(it)) }
+            }
+            "addinstalled", "addall" -> {
+                if (sender !is Player) {
+                    sender.sendMessage(mm("<red>Dieser Befehl funktioniert nur als Spieler (eigene Installation).</red>"))
+                    return
+                }
+                val asLibrary = when (args.getOrNull(1)?.lowercase()) {
+                    null, "allowed", "mod", "mods" -> false
+                    "library", "libraries", "lib" -> true
+                    else -> {
+                        sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist addinstalled [allowed|library]</red>"))
+                        return
+                    }
+                }
+                sender.sendMessage(mm(plugin.modWhitelistManager.addInstalledMods(sender, asLibrary)))
+            }
+            "label", "setlabel", "set-label" -> {
+                if (args.size < 3) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist label <check> <label></red>"))
+                    return
+                }
+                sender.sendMessage(mm(plugin.modWhitelistManager.setDisplayName(args[1], args.drop(2).joinToString(" "))))
+            }
             "remove" -> {
                 if (args.size < 2) {
                     sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist remove <check></red>"))
@@ -1246,14 +1276,28 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 else sender.sendMessage(mm("<red>Mod nicht gefunden.</red>"))
             }
             "library" -> {
-                if (args.size < 3) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist library add|remove <id></red>"))
-                    return
-                }
-                when (args[1].lowercase()) {
-                    "add" -> sender.sendMessage(mm(plugin.modWhitelistManager.addLibrary(args[2])))
-                    "remove" -> if (plugin.modWhitelistManager.removeLibrary(args[2])) sender.sendMessage(mm("<green>OK Library entfernt.</green>")) else sender.sendMessage(mm("<red>Library nicht gefunden.</red>"))
-                    else -> sender.sendMessage(mm("<red>add oder remove.</red>"))
+                when (args.getOrNull(1)?.lowercase()) {
+                    "addall", "addinstalled" -> {
+                        if (sender !is Player) {
+                            sender.sendMessage(mm("<red>Dieser Befehl funktioniert nur als Spieler (eigene Installation).</red>"))
+                            return
+                        }
+                        sender.sendMessage(mm(plugin.modWhitelistManager.addInstalledMods(sender, asLibrary = true)))
+                    }
+                    "add", "remove" -> {
+                        if (args.size < 3) {
+                            sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist library add|remove <id></red>"))
+                            return
+                        }
+                        if (args[1].lowercase() == "add") {
+                            sender.sendMessage(mm(plugin.modWhitelistManager.addLibrary(args[2])))
+                        } else if (plugin.modWhitelistManager.removeLibrary(args[2])) {
+                            sender.sendMessage(mm("<green>OK Library entfernt.</green>"))
+                        } else {
+                            sender.sendMessage(mm("<red>Library nicht gefunden.</red>"))
+                        }
+                    }
+                    else -> sender.sendMessage(mm("<red>Verwendung: /admin mods whitelist library add|remove <id>|addall</red>"))
                 }
             }
             else -> sender.sendMessage(mm("<red>Unbekannter Unterbefehl.</red>"))
