@@ -1537,6 +1537,11 @@ class MenuGuiManager(private val plugin: Diawars) {
                 respond(player, plugin.eventManager.submitEvent(player))
                 refresh(player, "events")
             }
+            "withdraw" -> {
+                val id = doc.string("id") ?: return
+                respond(player, plugin.eventManager.withdrawSubmission(player, id))
+                refresh(player, "events")
+            }
             "cancel" -> {
                 val session = plugin.eventManager.getSession(player.uniqueId)
                 if (session == null || session.mode != EventManager.SessionMode.BUILD) {

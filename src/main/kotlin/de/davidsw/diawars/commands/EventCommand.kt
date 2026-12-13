@@ -47,6 +47,14 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
             "submit" -> respond(sender, plugin.eventManager.submitEvent(sender, args.getOrNull(1)))
 
+            "withdraw" -> {
+                if (args.size < 2) {
+                    sender.sendMessage(mm("<red>Verwendung: /event withdraw <id></red>"))
+                    return true
+                }
+                respond(sender, plugin.eventManager.withdrawSubmission(sender, args[1]))
+            }
+
             "cancel" -> handleCancel(sender)
 
             "leave" -> respond(sender, plugin.eventManager.leaveEvent(sender))
@@ -131,6 +139,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             "<yellow>/event config <option></yellow><gray> - Event während des Bauens konfigurieren</gray>",
             "<yellow>/event resume [id]</yellow><gray> - Weiterbauen an einem deiner Events</gray>",
             "<yellow>/event submit [id|all]</yellow><gray> - Event(s) zur Prüfung einreichen</gray>",
+            "<yellow>/event withdraw <id></yellow><gray> - Eingereichtes Event zurück in die Bearbeitung ziehen</gray>",
             "<yellow>/event cancel</yellow><gray> - Event abbrechen und löschen (Bestätigung nötig)</gray>",
             "<yellow>/event join <id></yellow><gray> - Aktivem Event beitreten</gray>",
             "<yellow>/event leave</yellow><gray> - Event verlassen</gray>",
@@ -318,7 +327,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         args: Array<out String>
     ): List<String> {
         if (args.size == 1) {
-            val subs = mutableListOf("create", "resume", "submit", "cancel", "join", "leave", "list", "config")
+            val subs = mutableListOf("create", "resume", "submit", "withdraw", "cancel", "join", "leave", "list", "config")
             return subs.filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -341,6 +350,14 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                         .filter { it.state == EventState.BUILDING }
                         .map { it.id }
                     return (listOf("all") + ids).filter { it.startsWith(args[1].lowercase()) }
+                }
+
+                "withdraw" -> {
+                    val player = sender as? Player ?: return emptyList()
+                    return plugin.store.eventStore.getByCreator(player.uniqueId)
+                        .filter { it.state == EventState.SUBMITTED }
+                        .map { it.id }
+                        .filter { it.startsWith(args[1].lowercase()) }
                 }
 
                 "list" -> {

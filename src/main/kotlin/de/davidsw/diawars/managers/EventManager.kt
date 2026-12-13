@@ -330,6 +330,32 @@ class EventManager(private val plugin: Diawars) {
     }
 
     /**
+     * The creator withdraws a submitted event themselves: back to BUILDING
+     * (times cleared, like an admin reject without the reason), so it can be
+     * resumed and resubmitted. No world/session changes — the creator is not
+     * inside the event world while it waits for review.
+     */
+    fun withdrawSubmission(player: Player, id: String): Result {
+        val event = store.getEvent(id) ?: return Result.Error("<red>Unbekanntes Event!</red>")
+        if (event.creator != player.uniqueId) {
+            return Result.Error("<red>Du kannst nur deine eigenen Events zurückziehen!</red>")
+        }
+        if (event.state != EventState.SUBMITTED) {
+            return Result.Error("<red>Dieses Event ist nicht zur Prüfung eingereicht!</red>")
+        }
+
+        event.state = EventState.BUILDING
+        event.startTime = 0L
+        event.endTime = 0L
+        store.markDirty()
+
+        return Result.Success(
+            "<yellow>Dein Event <gold>${escape(event.name)}</gold> wurde zurückgezogen und ist wieder in Bearbeitung. " +
+                "Nutze <yellow>/event resume ${event.id}</yellow> um weiterzubauen.</yellow>"
+        )
+    }
+
+    /**
      * Admin state change for past events: puts an ENDED (or live) event back
      * into BUILDING — the creator resumes with `/event resume`; live ones get
      * the same teardown as a normal end (sessions kicked, world saved and
