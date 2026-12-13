@@ -893,8 +893,6 @@ class MenuGuiManager(private val plugin: Diawars) {
             "spawn-wardens" to "Warden spawnen",
             "raids" to "Überfälle",
             "spawner-blocks-work" to "Spawner funktionieren",
-            "lava-source-conversion" to "Lava-Umwandlung",
-            "water-source-conversion" to "Wasser-Umwandlung",
         )
         val gameruleDescriptions = mapOf(
             "keep-inventory" to "Spieler behalten ihr Inventar beim Tod (sonst wird es geleert).",
@@ -917,8 +915,6 @@ class MenuGuiManager(private val plugin: Diawars) {
             "spawn-wardens" to "Warden spawnen in Tiefdunkel-Gebieten.",
             "raids" to "\u00dcberf\u00e4lle (Raids) auf D\u00f6rfer k\u00f6nnen starten.",
             "spawner-blocks-work" to "Monster-Spawner funktionieren.",
-            "lava-source-conversion" to "Flie\u00dfende Lava wird mit Wasser zu Obsidian/Bruchstein (unendliche Quellen).",
-            "water-source-conversion" to "Flie\u00dfendes Wasser wird mit Lava zu Obsidian/Bruchstein (unendliche Quellen).",
         )
         val gamerules = JsonArray()
         de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.forEach { key ->

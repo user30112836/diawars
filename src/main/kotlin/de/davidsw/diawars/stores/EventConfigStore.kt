@@ -33,8 +33,6 @@ object EventGameRules {
         "spawn-wardens" to GameRules.SPAWN_WARDENS,
         "raids" to GameRules.RAIDS,
         "spawner-blocks-work" to GameRules.SPAWNER_BLOCKS_WORK,
-        "lava-source-conversion" to GameRules.LAVA_SOURCE_CONVERSION,
-        "water-source-conversion" to GameRules.WATER_SOURCE_CONVERSION,
     )
 
     val DEFAULTS: Map<String, Boolean> = mapOf(
@@ -58,8 +56,6 @@ object EventGameRules {
         "spawn-wardens" to true,
         "raids" to true,
         "spawner-blocks-work" to true,
-        "lava-source-conversion" to true,
-        "water-source-conversion" to true,
     )
 }
 
