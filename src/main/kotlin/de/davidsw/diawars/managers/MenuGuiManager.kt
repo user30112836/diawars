@@ -1695,6 +1695,9 @@ class MenuGuiManager(private val plugin: Diawars) {
             "gamerules_reset" -> {
                 configStore.update(eventId) { it.copy(gameRules = de.davidsw.diawars.stores.EventGameRules.DEFAULTS) }
             }
+            "effects_reset" -> {
+                configStore.update(eventId) { it.copy(effects = emptyList()) }
+            }
             "effect" -> {
                 val effectName = doc.string("type") ?: return
                 val rightClick = doc.bool("rightClick")
