@@ -1582,21 +1582,21 @@ class MenuGuiManager(private val plugin: Diawars) {
     // level the stepper may set (binary effects cap at 1; Resistance caps at
     // 4 so nobody becomes fully invincible).
     private val effectSpecs = listOf(
-        Triple("SPEED", "Geschwindigkeit", 5),
+        Triple("SPEED", "Schnelligkeit", 5),
         Triple("JUMP_BOOST", "Sprungkraft", 5),
-        Triple("NIGHT_VISION", "Nachtsehen", 1),
-        Triple("FIRE_RESISTANCE", "Feuerschutz", 1),
-        Triple("RESISTANCE", "Schadensresistenz", 4),
+        Triple("NIGHT_VISION", "Nachtsicht", 1),
+        Triple("FIRE_RESISTANCE", "Feuerresistenz", 1),
+        Triple("RESISTANCE", "Resistenz", 4),
         Triple("STRENGTH", "St\u00e4rke", 5),
         Triple("SATURATION", "S\u00e4ttigung", 1),
         Triple("HASTE", "Eile", 2),
         Triple("REGENERATION", "Regeneration", 3),
-        Triple("WATER_BREATHING", "Wasseratmung", 1),
-        Triple("SLOW_FALLING", "Langsamer Fall", 1),
+        Triple("WATER_BREATHING", "Unterwasseratmung", 1),
+        Triple("SLOW_FALLING", "Sanfter Fall", 1),
         Triple("GLOWING", "Leuchten", 1),
         Triple("ABSORPTION", "Absorption", 3),
-        Triple("HEALTH_BOOST", "Gesundheitsboost", 3),
-        Triple("CONDUIT_POWER", "Kraft des Meeres", 1),
+        Triple("HEALTH_BOOST", "Extraenergie", 3),
+        Triple("CONDUIT_POWER", "Meereskraft", 1),
         Triple("INVISIBILITY", "Unsichtbarkeit", 1),
     )
 
