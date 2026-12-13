@@ -16,7 +16,6 @@ object EventGameRules {
         "keep-inventory" to GameRules.KEEP_INVENTORY,
         "mob-griefing" to GameRules.MOB_GRIEFING,
         "mob-drops" to GameRules.MOB_DROPS,
-        "advance-weather" to GameRules.ADVANCE_WEATHER,
         "block-drops" to GameRules.BLOCK_DROPS,
         "immediate-respawn" to GameRules.IMMEDIATE_RESPAWN,
         "natural-regeneration" to GameRules.NATURAL_HEALTH_REGENERATION,
@@ -39,7 +38,6 @@ object EventGameRules {
         "keep-inventory" to false,
         "mob-griefing" to true,
         "mob-drops" to true,
-        "advance-weather" to true,
         "block-drops" to true,
         "immediate-respawn" to false,
         "natural-regeneration" to true,
@@ -68,6 +66,8 @@ data class EventConfig(
     val gameMode: GameMode = GameMode.SURVIVAL,
     val advanceTime: Boolean = true,
     val fixedTime: Long = 6000L,
+    /** "" = weather advances normally, otherwise CLEAR / RAIN / THUNDER (fixed). */
+    val fixedWeather: String = "",
     val gameRules: Map<String, Boolean> = EventGameRules.DEFAULTS,
     val effects: List<EventPotionEffect> = emptyList(),
     val startingInventory: List<ItemStack?> = emptyList(),
@@ -103,7 +103,7 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
         cache.clear()
         connection.createStatement().use { statement ->
             statement.executeQuery(
-                "SELECT event, gamemode, advance_time, fixed_time, gamerules, effects, " +
+                "SELECT event, gamemode, advance_time, fixed_time, fixed_weather, gamerules, effects, " +
                     "starting_inventory, starting_armor, starting_offhand FROM event_configs",
             ).use { rs ->
                 while (rs.next()) {
@@ -114,6 +114,7 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
                                 ?: GameMode.SURVIVAL,
                             advanceTime = rs.getInt("advance_time") != 0,
                             fixedTime = rs.getLong("fixed_time"),
+                            fixedWeather = rs.getString("fixed_weather") ?: "",
                             gameRules = normalizedRules(JsonColumn.booleanMap(rs.getString("gamerules"))),
                             effects = parseEffects(JsonColumn.strings(rs.getString("effects"))),
                             startingInventory = ItemBlob.decodeItems(rs.getBytes("starting_inventory")),
@@ -137,15 +138,16 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
                 continue
             }
             ops += SqlOp(
-                "INSERT INTO event_configs (event, gamemode, advance_time, fixed_time, gamerules, effects, " +
-                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                "INSERT INTO event_configs (event, gamemode, advance_time, fixed_time, fixed_weather, gamerules, effects, " +
+                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                     "ON CONFLICT(event) DO UPDATE SET gamemode = excluded.gamemode, " +
                     "advance_time = excluded.advance_time, fixed_time = excluded.fixed_time, " +
+                    "fixed_weather = excluded.fixed_weather, " +
                     "gamerules = excluded.gamerules, effects = excluded.effects, " +
                     "starting_inventory = excluded.starting_inventory, starting_armor = excluded.starting_armor, " +
                     "starting_offhand = excluded.starting_offhand",
                 listOf(
-                    eventId, cfg.gameMode, cfg.advanceTime, cfg.fixedTime,
+                    eventId, cfg.gameMode, cfg.advanceTime, cfg.fixedTime, cfg.fixedWeather,
                     JsonColumn.encode(normalizedRules(cfg.gameRules)),
                     JsonColumn.encode(cfg.effects.map { "${it.type}:${it.amplifier}" }),
                     ItemBlob.encodeItems(cfg.startingInventory),

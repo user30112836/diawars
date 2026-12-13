@@ -542,6 +542,11 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             )
             """.trimIndent(),
         ),
+        // v17: fixed weather per event config ("" = weather advances normally,
+        // otherwise CLEAR/RAIN/THUNDER; replaces the advance-weather gamerule).
+        listOf(
+            "ALTER TABLE event_configs ADD COLUMN fixed_weather TEXT NOT NULL DEFAULT ''",
+        ),
     )
 
     fun open() {

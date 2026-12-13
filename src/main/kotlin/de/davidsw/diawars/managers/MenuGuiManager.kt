@@ -876,7 +876,6 @@ class MenuGuiManager(private val plugin: Diawars) {
             "keep-inventory" to "Inventar beim Tod behalten",
             "mob-griefing" to "Mobs zerstören Blöcke",
             "mob-drops" to "Mobs droppen Items",
-            "advance-weather" to "Wetterwechsel",
             "block-drops" to "Blöcke droppen Items",
             "immediate-respawn" to "Sofortiges Respawn",
             "natural-regeneration" to "Natürliche Regeneration",
@@ -898,7 +897,6 @@ class MenuGuiManager(private val plugin: Diawars) {
             "keep-inventory" to "Spieler behalten ihr Inventar beim Tod (sonst wird es geleert).",
             "mob-griefing" to "Mobs k\u00f6nnen Bl\u00f6cke ver\u00e4ndern (z. B. Creeper-Explosionen).",
             "mob-drops" to "Mobs droppen ihre Beute (Items und Erfahrung).",
-            "advance-weather" to "Das Wetter wechselt mit der Zeit weiter.",
             "block-drops" to "Abgebaute Bl\u00f6cke droppen ihre Items.",
             "immediate-respawn" to "Spieler respawnen sofort, ohne Respawn-Bildschirm.",
             "natural-regeneration" to "Gesundheit regeneriert sich \u00fcber Hunger wie gewohnt (aus = nur \u00fcber andere Quellen).",
@@ -985,6 +983,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             )
             addProperty("advanceTime", config.advanceTime)
             addProperty("fixedTime", config.fixedTime)
+            addProperty("fixedWeather", config.fixedWeather)
             addProperty("hasCustomInventory", hasCustomInv)
             add("gamerules", rulesSlice)
             add("effects", effectsSlice)
@@ -1703,6 +1702,29 @@ class MenuGuiManager(private val plugin: Diawars) {
                     configStore.update(eventId) { it.copy(fixedTime = ((it.fixedTime + delta) % 24000 + 24000) % 24000) }
                     plugin.eventManager.applyTimeConfig(eventId)
                 }
+            }
+            "time_fixed_set" -> {
+                val fixed = doc.bool("fixed")
+                configStore.update(eventId) { it.copy(advanceTime = !fixed) }
+                plugin.eventManager.applyTimeConfig(eventId)
+            }
+            "time_preset" -> {
+                val ticks = doc.int("ticks").coerceIn(0, 23999).toLong()
+                configStore.update(eventId) { it.copy(advanceTime = false, fixedTime = ticks) }
+                plugin.eventManager.applyTimeConfig(eventId)
+            }
+            "weather_fixed_set" -> {
+                val fixed = doc.bool("fixed")
+                configStore.update(eventId) { cfg ->
+                    cfg.copy(fixedWeather = if (fixed) cfg.fixedWeather.ifEmpty { "CLEAR" } else "")
+                }
+                plugin.eventManager.applyWeatherConfig(eventId)
+            }
+            "weather_preset" -> {
+                val weather = doc.string("weather")?.uppercase() ?: return
+                if (weather !in setOf("CLEAR", "RAIN", "THUNDER")) return
+                configStore.update(eventId) { it.copy(fixedWeather = weather) }
+                plugin.eventManager.applyWeatherConfig(eventId)
             }
             "inv_save" -> {
                 configStore.update(eventId) {

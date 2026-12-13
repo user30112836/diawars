@@ -709,6 +709,29 @@ class EventManager(private val plugin: Diawars) {
         }
     }
 
+    fun applyWeatherConfig(eventId: String) {
+        val event = store.getEvent(eventId) ?: return
+        val world = getWorld(event.worldName) ?: return
+        val fixed = plugin.store.eventConfigStore.getConfig(eventId).fixedWeather
+        world.setGameRule(GameRules.ADVANCE_WEATHER, fixed.isEmpty())
+        if (fixed.isNotEmpty()) {
+            when (fixed) {
+                "RAIN" -> {
+                    world.setStorm(true)
+                    world.setThundering(false)
+                }
+                "THUNDER" -> {
+                    world.setStorm(true)
+                    world.setThundering(true)
+                }
+                else -> {
+                    world.setStorm(false)
+                    world.setThundering(false)
+                }
+            }
+        }
+    }
+
     private fun applyWorldConfig(event: GameEvent) {
         val world = getWorld(event.worldName) ?: return
         val config = plugin.store.eventConfigStore.getConfig(event.id)
@@ -718,6 +741,7 @@ class EventManager(private val plugin: Diawars) {
         }
         suppressAdvancementAnnounce(world)
         applyTimeConfig(event.id)
+        applyWeatherConfig(event.id)
     }
 
     /**
