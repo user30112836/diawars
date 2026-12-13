@@ -113,7 +113,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         "border" -> buildBorder(player)
         "scoreboard" -> buildScoreboard(player)
         "events" -> buildEvents(player)
-        "event_config" -> buildEventConfig(player)
+        "event_config" -> buildEventConfig(player, filter)
         "leaderboard" -> buildLeaderboard(player, filter)
         "image" -> buildImage(player, filter)
         else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
@@ -853,7 +853,15 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
     }
 
-    private fun buildEventConfig(player: Player): JsonObject {
+    /**
+     * Event config, paginated like the gallery: the filter is
+     * {@code rules:<page>} or {@code effects:<page>} (empty = everything,
+     * for the Allgemein tab); the slice size comes from the client's
+     * page-size handshake. The last non-empty filter is remembered per
+     * player so action refreshes answer on the page the client is viewing.
+     */
+    private fun buildEventConfig(player: Player, filter: String = ""): JsonObject {
+        if (filter.isNotBlank()) eventConfigFilters[player.uniqueId] = filter
         val session = plugin.eventManager.getSession(player.uniqueId)
         if (session == null || session.mode != EventManager.SessionMode.BUILD) {
             return JsonObject().apply {
@@ -933,7 +941,38 @@ class MenuGuiManager(private val plugin: Diawars) {
             })
         }
         val hasCustomInv = config.startingInventory.any { it != null }
+        // Optional paging slice for the Spielregeln/Effekte tabs (see above).
+        val filterParts = filter.split(":", limit = 2)
+        val pageRows = reportedRows(player)
+        fun paged(all: JsonArray): Triple<JsonArray, Int, Int> {
+            val totalPages = if (all.size() == 0) 1 else ((all.size() - 1) / pageRows) + 1
+            val safePage = (filterParts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, totalPages - 1)
+            val slice = JsonArray()
+            all.drop(safePage * pageRows).take(pageRows).forEach { slice.add(it) }
+            return Triple(slice, safePage, totalPages)
+        }
+        val pagedRules = filterParts.getOrNull(0) == "rules"
+        val pagedEffects = filterParts.getOrNull(0) == "effects"
+        val (rulesSlice, rulesPage, rulesTotalPages) = if (pagedRules) paged(gamerules) else Triple(gamerules, 0, 1)
+        val (effectsSlice, effectsPage, effectsTotalPages) = if (pagedEffects) paged(effects) else Triple(effects, 0, 1)
         return JsonObject().apply {
+            if (pagedRules) {
+                addProperty("page", rulesPage)
+                addProperty("totalPages", rulesTotalPages)
+                addProperty("total", gamerules.size())
+                // Full-set aggregates: the client only sees one page slice, but its
+                // header count, bulk buttons and reset state span all rules.
+                addProperty("enabledCount", gamerules.count { it.asJsonObject.get("enabled").asBoolean })
+                addProperty("isDefault", gamerules.all {
+                    it.asJsonObject.get("enabled").asBoolean == it.asJsonObject.get("default").asBoolean
+                })
+            }
+            if (pagedEffects) {
+                addProperty("page", effectsPage)
+                addProperty("totalPages", effectsTotalPages)
+                addProperty("total", effects.size())
+                addProperty("enabledCount", effects.count { it.asJsonObject.get("level").asInt > 0 })
+            }
             addProperty("title", "Event-Konfiguration")
             addProperty("available", true)
             addProperty("eventId", session.eventId)
@@ -951,8 +990,8 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("advanceTime", config.advanceTime)
             addProperty("fixedTime", config.fixedTime)
             addProperty("hasCustomInventory", hasCustomInv)
-            add("gamerules", gamerules)
-            add("effects", effects)
+            add("gamerules", rulesSlice)
+            add("effects", effectsSlice)
             add("gameModes", JsonArray().apply { GameMode.entries.filter { it != GameMode.SPECTATOR || true }.forEach { add(it.name) } })
         }
     }
@@ -1562,6 +1601,9 @@ class MenuGuiManager(private val plugin: Diawars) {
     )
 
     private val cancelArmedAt = mutableMapOf<UUID, Long>()
+
+    /** Last non-empty event_config filter per player (the tab page being viewed). */
+    private val eventConfigFilters = mutableMapOf<UUID, String>()
     private fun isCancelArmed(playerId: UUID): Boolean {
         val armedAt = cancelArmedAt[playerId] ?: return false
         val armed = System.currentTimeMillis() - armedAt in 0 until 15_000L
@@ -1712,7 +1754,7 @@ class MenuGuiManager(private val plugin: Diawars) {
                 }
             }
         }
-        refresh(player, "event_config")
+        refresh(player, "event_config", eventConfigFilters[player.uniqueId] ?: "")
     }
 
     private fun handleImageAction(player: Player, action: String, doc: JsonObject) {
