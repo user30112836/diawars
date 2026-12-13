@@ -1549,7 +1549,9 @@ class MenuGuiManager(private val plugin: Diawars) {
                     refresh(player, "events")
                     return
                 }
-                if (!isCancelArmed(player.uniqueId)) {
+                // The client confirm dialog sends confirmed=true and deletes at once;
+                // without it the two-click arm (15 s) remains the confirmation.
+                if (!doc.bool("confirmed") && !isCancelArmed(player.uniqueId)) {
                     cancelArmedAt[player.uniqueId] = System.currentTimeMillis()
                     sendData(player, "events", "", buildEvents(player).apply { addProperty("cancelArmed", true) })
                 } else {
