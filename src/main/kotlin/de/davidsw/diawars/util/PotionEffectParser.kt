@@ -23,6 +23,8 @@ object PotionEffectParser {
         "LEVITATION" -> PotionEffectType.LEVITATION
         "LUCK" -> PotionEffectType.LUCK
         "SLOW_FALLING" -> PotionEffectType.SLOW_FALLING
+        "CONDUIT_POWER" -> PotionEffectType.CONDUIT_POWER
+        "DOLPHINS_GRACE" -> PotionEffectType.DOLPHINS_GRACE
         "HUNGER" -> PotionEffectType.HUNGER
         "WEAKNESS" -> PotionEffectType.WEAKNESS
         "POISON" -> PotionEffectType.POISON

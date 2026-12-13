@@ -870,6 +870,23 @@ class MenuGuiManager(private val plugin: Diawars) {
             "mob-drops" to "Mobs droppen Items",
             "advance-weather" to "Wetterwechsel",
             "block-drops" to "Blöcke droppen Items",
+            "immediate-respawn" to "Sofortiges Respawn",
+            "natural-regeneration" to "Natürliche Regeneration",
+            "fall-damage" to "Fallschaden",
+            "fire-damage" to "Feuerschaden",
+            "drowning-damage" to "Ertrinkensschaden",
+            "freeze-damage" to "Kälteschaden",
+            "tnt-explodes" to "TNT-Explosionen",
+            "projectiles-can-break-blocks" to "Projektile zerstören Blöcke",
+            "spawn-monsters" to "Monster spawnen",
+            "locator-bar" to "Locator-Leiste",
+            "show-death-messages" to "Todesmeldungen",
+            "spawn-phantoms" to "Phantome spawnen",
+            "spawn-wardens" to "Warden spawnen",
+            "raids" to "Überfälle",
+            "spawner-blocks-work" to "Spawner funktionieren",
+            "lava-source-conversion" to "Lava-Umwandlung",
+            "water-source-conversion" to "Wasser-Umwandlung",
         )
         val gameruleDescriptions = mapOf(
             "keep-inventory" to "Spieler behalten ihr Inventar beim Tod (sonst wird es geleert).",
@@ -877,6 +894,23 @@ class MenuGuiManager(private val plugin: Diawars) {
             "mob-drops" to "Mobs droppen ihre Beute (Items und Erfahrung).",
             "advance-weather" to "Das Wetter wechselt mit der Zeit weiter.",
             "block-drops" to "Abgebaute Bl\u00f6cke droppen ihre Items.",
+            "immediate-respawn" to "Spieler respawnen sofort, ohne Respawn-Bildschirm.",
+            "natural-regeneration" to "Gesundheit regeneriert sich \u00fcber Hunger wie gewohnt (aus = nur \u00fcber andere Quellen).",
+            "fall-damage" to "Spieler nehmen Fallschaden.",
+            "fire-damage" to "Spieler nehmen Feuer- und Lavaschaden.",
+            "drowning-damage" to "Spieler ertrinken ohne Luftvorrat.",
+            "freeze-damage" to "Spieler erfrieren in Pulverschnee und bei K\u00e4lte.",
+            "tnt-explodes" to "Gez\u00fcndetes TNT explodiert.",
+            "projectiles-can-break-blocks" to "Pfeile, Dreizack & Co. k\u00f6nnen Bl\u00f6cke zerst\u00f6ren.",
+            "spawn-monsters" to "Feindliche Monster spawnen nat\u00fcrlich.",
+            "locator-bar" to "Die Locator-Leiste zeigt Richtungen zu anderen Spielern.",
+            "show-death-messages" to "Tode werden im Chat angezeigt.",
+            "spawn-phantoms" to "Phantome spawnen nachts bei Spielern, die nicht schlafen.",
+            "spawn-wardens" to "Warden spawnen in Tiefdunkel-Gebieten.",
+            "raids" to "\u00dcberf\u00e4lle (Raids) auf D\u00f6rfer k\u00f6nnen starten.",
+            "spawner-blocks-work" to "Monster-Spawner funktionieren.",
+            "lava-source-conversion" to "Flie\u00dfende Lava wird mit Wasser zu Obsidian/Bruchstein (unendliche Quellen).",
+            "water-source-conversion" to "Flie\u00dfendes Wasser wird mit Lava zu Obsidian/Bruchstein (unendliche Quellen).",
         )
         val gamerules = JsonArray()
         de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.forEach { key ->
@@ -888,23 +922,14 @@ class MenuGuiManager(private val plugin: Diawars) {
                 addProperty("default", de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true)
             })
         }
-        val effectItems = listOf("SPEED", "JUMP_BOOST", "NIGHT_VISION", "FIRE_RESISTANCE", "RESISTANCE", "STRENGTH", "SATURATION")
-        val effectLabels = mapOf(
-            "SPEED" to "Geschwindigkeit",
-            "JUMP_BOOST" to "Sprungkraft",
-            "NIGHT_VISION" to "Nachtsehen",
-            "FIRE_RESISTANCE" to "Feuerschutz",
-            "RESISTANCE" to "Schadensresistenz",
-            "STRENGTH" to "Stärke",
-            "SATURATION" to "Sättigung",
-        )
         val effects = JsonArray()
-        effectItems.forEach { name ->
+        effectSpecs.forEach { (name, label, maxLevel) ->
             val level = config.effects.firstOrNull { it.type == name }?.let { it.amplifier + 1 } ?: 0
             effects.add(JsonObject().apply {
                 addProperty("type", name)
-                addProperty("label", effectLabels[name] ?: name)
+                addProperty("label", label)
                 addProperty("level", level)
+                addProperty("maxLevel", maxLevel)
             })
         }
         val hasCustomInv = config.startingInventory.any { it != null }
@@ -1514,6 +1539,28 @@ class MenuGuiManager(private val plugin: Diawars) {
         refresh(player, "scoreboard")
     }
 
+    // Configurable event effects with their German label and the maximum
+    // level the stepper may set (binary effects cap at 1; Resistance caps at
+    // 4 so nobody becomes fully invincible).
+    private val effectSpecs = listOf(
+        Triple("SPEED", "Geschwindigkeit", 5),
+        Triple("JUMP_BOOST", "Sprungkraft", 5),
+        Triple("NIGHT_VISION", "Nachtsehen", 1),
+        Triple("FIRE_RESISTANCE", "Feuerschutz", 1),
+        Triple("RESISTANCE", "Schadensresistenz", 4),
+        Triple("STRENGTH", "St\u00e4rke", 5),
+        Triple("SATURATION", "S\u00e4ttigung", 1),
+        Triple("HASTE", "Eile", 2),
+        Triple("REGENERATION", "Regeneration", 3),
+        Triple("WATER_BREATHING", "Wasseratmung", 1),
+        Triple("SLOW_FALLING", "Langsamer Fall", 1),
+        Triple("GLOWING", "Leuchten", 1),
+        Triple("ABSORPTION", "Absorption", 3),
+        Triple("HEALTH_BOOST", "Gesundheitsboost", 3),
+        Triple("CONDUIT_POWER", "Kraft des Meeres", 1),
+        Triple("INVISIBILITY", "Unsichtbarkeit", 1),
+    )
+
     private val cancelArmedAt = mutableMapOf<UUID, Long>()
     private fun isCancelArmed(playerId: UUID): Boolean {
         val armedAt = cancelArmedAt[playerId] ?: return false
@@ -1651,13 +1698,12 @@ class MenuGuiManager(private val plugin: Diawars) {
             "effect" -> {
                 val effectName = doc.string("type") ?: return
                 val rightClick = doc.bool("rightClick")
-                val allowed = setOf("SPEED","JUMP_BOOST","NIGHT_VISION","FIRE_RESISTANCE","RESISTANCE","STRENGTH","SATURATION")
-                if (effectName !in allowed) return
+                val maxLevel = effectSpecs.firstOrNull { it.first == effectName }?.third ?: return
                 configStore.update(eventId) { cfg ->
                     val currentLevel = (cfg.effects.firstOrNull { it.type == effectName }?.amplifier ?: -1) + 1
-                    // Clamp at both ends: incrementing past 5 stays at 5 (no wrap to 0).
+                    // Clamp at both ends: incrementing past the cap stays there (no wrap to 0).
                     val newLevel = if (rightClick) (currentLevel - 1).coerceAtLeast(0)
-                    else (currentLevel + 1).coerceAtMost(5)
+                    else (currentLevel + 1).coerceAtMost(maxLevel)
                     val filtered = cfg.effects.filterNot { it.type == effectName }
                     cfg.copy(effects = if (newLevel == 0) filtered else filtered + EventPotionEffect(effectName, newLevel - 1))
                 }
