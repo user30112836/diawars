@@ -833,6 +833,17 @@ class MenuGuiManager(private val plugin: Diawars) {
                 null -> "Kein aktives Event"
             })
             addProperty("cancelArmed", isCancelArmed(player.uniqueId))
+            // Lets the client disable create/join/resume during a server-start countdown.
+            val countdownBlocked = plugin.eventManager.countdownBlockedFor(player)
+            addProperty("countdownBlocked", countdownBlocked)
+            addProperty(
+                "countdownRemaining",
+                if (countdownBlocked) {
+                    CountdownManager.formatRemaining(plugin.countdownManager.remainingSeconds())
+                } else {
+                    ""
+                },
+            )
             add("building", JsonArray().apply { buildingEvents.forEach { add(eventObj(it)) } })
             add("submitted", JsonArray().apply { submittedEvents.forEach { add(eventObj(it)) } })
             add("active", JsonArray().apply { active.forEach { add(eventObj(it)) } })
@@ -1506,6 +1517,12 @@ class MenuGuiManager(private val plugin: Diawars) {
         when (action) {
             "create" -> {
                 if (plugin.eventManager.getSession(player.uniqueId) != null) return
+                // Refuse up front instead of letting the player name an event that
+                // the create command then rejects (createEvent re-checks anyway).
+                plugin.eventManager.countdownBlock(player, creating = true)?.let {
+                    respond(player, it)
+                    return
+                }
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.EVENT_CREATE)
             }
             "resume" -> {
