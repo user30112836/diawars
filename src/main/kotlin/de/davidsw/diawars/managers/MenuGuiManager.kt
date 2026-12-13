@@ -1655,8 +1655,9 @@ class MenuGuiManager(private val plugin: Diawars) {
                 if (effectName !in allowed) return
                 configStore.update(eventId) { cfg ->
                     val currentLevel = (cfg.effects.firstOrNull { it.type == effectName }?.amplifier ?: -1) + 1
+                    // Clamp at both ends: incrementing past 5 stays at 5 (no wrap to 0).
                     val newLevel = if (rightClick) (currentLevel - 1).coerceAtLeast(0)
-                    else if (currentLevel >= 5) 0 else currentLevel + 1
+                    else (currentLevel + 1).coerceAtMost(5)
                     val filtered = cfg.effects.filterNot { it.type == effectName }
                     cfg.copy(effects = if (newLevel == 0) filtered else filtered + EventPotionEffect(effectName, newLevel - 1))
                 }
