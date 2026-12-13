@@ -799,6 +799,10 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("id", e.id)
             addProperty("name", e.name)
             addProperty("creator", PlayerNameCache.nameOf(e.creator))
+            // Timeframe for every list (the events table shows start/end columns);
+            // empty while building/submitted (times are cleared until accepted).
+            addProperty("start", if (e.startTime > 0) DateTimeParser.parseToString(e.startTime) ?: "" else "")
+            addProperty("end", if (e.endTime > 0) DateTimeParser.parseToString(e.endTime) ?: "" else "")
             extra()
         }
 
@@ -830,12 +834,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             add("submitted", JsonArray().apply { submittedEvents.forEach { add(eventObj(it)) } })
             add("active", JsonArray().apply { active.forEach { add(eventObj(it)) } })
             add("upcoming", JsonArray().apply {
-                upcoming.forEach { e ->
-                    add(eventObj(e) {
-                        addProperty("start", DateTimeParser.parseToString(e.startTime) ?: "Unbekannt")
-                        addProperty("end", DateTimeParser.parseToString(e.endTime) ?: "Unbekannt")
-                    })
-                }
+                upcoming.forEach { e -> add(eventObj(e)) }
             })
         }
     }
