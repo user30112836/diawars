@@ -1594,8 +1594,8 @@ class MenuGuiManager(private val plugin: Diawars) {
         Triple("WATER_BREATHING", "Unterwasseratmung", 1),
         Triple("SLOW_FALLING", "Sanfter Fall", 1),
         Triple("GLOWING", "Leuchten", 1),
-        Triple("ABSORPTION", "Absorption", 3),
-        Triple("HEALTH_BOOST", "Extraenergie", 3),
+        Triple("ABSORPTION", "Absorption", 10),
+        Triple("HEALTH_BOOST", "Extraenergie", 10),
         Triple("CONDUIT_POWER", "Meereskraft", 1),
         Triple("INVISIBILITY", "Unsichtbarkeit", 1),
     )
