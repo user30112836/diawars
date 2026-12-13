@@ -1689,6 +1689,10 @@ class MenuGuiManager(private val plugin: Diawars) {
                 val idx = modes.indexOf(cfg.gameMode).takeIf { it >= 0 } ?: 0
                 cfg.copy(gameMode = modes[(idx + 1) % modes.size])
             }
+            "gamemode_set" -> {
+                val mode = GameMode.entries.firstOrNull { it.name == doc.string("mode") } ?: return
+                configStore.update(eventId) { it.copy(gameMode = mode) }
+            }
             "time_mode" -> {
                 configStore.update(eventId) { it.copy(advanceTime = !it.advanceTime) }
                 plugin.eventManager.applyTimeConfig(eventId)
