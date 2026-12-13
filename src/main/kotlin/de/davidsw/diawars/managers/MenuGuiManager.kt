@@ -799,6 +799,9 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("id", e.id)
             addProperty("name", e.name)
             addProperty("creator", PlayerNameCache.nameOf(e.creator))
+            // For the creator-head rows in the client events list (vault-selection layout).
+            addProperty("creatorUuid", e.creator.toString())
+            addProperty("own", e.creator == player.uniqueId)
             // Timeframe for every list (the events table shows start/end columns);
             // empty while building/submitted (times are cleared until accepted).
             addProperty("start", if (e.startTime > 0) DateTimeParser.parseToString(e.startTime) ?: "" else "")
