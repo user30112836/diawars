@@ -871,12 +871,21 @@ class MenuGuiManager(private val plugin: Diawars) {
             "advance-weather" to "Wetterwechsel",
             "block-drops" to "Blöcke droppen Items",
         )
+        val gameruleDescriptions = mapOf(
+            "keep-inventory" to "Spieler behalten ihr Inventar beim Tod (sonst wird es geleert).",
+            "mob-griefing" to "Mobs k\u00f6nnen Bl\u00f6cke ver\u00e4ndern (z. B. Creeper-Explosionen).",
+            "mob-drops" to "Mobs droppen ihre Beute (Items und Erfahrung).",
+            "advance-weather" to "Das Wetter wechselt mit der Zeit weiter.",
+            "block-drops" to "Abgebaute Bl\u00f6cke droppen ihre Items.",
+        )
         val gamerules = JsonArray()
         de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.forEach { key ->
             gamerules.add(JsonObject().apply {
                 addProperty("key", key)
                 addProperty("label", gameruleLabels[key] ?: key)
+                addProperty("description", gameruleDescriptions[key] ?: "")
                 addProperty("enabled", config.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true)
+                addProperty("default", de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true)
             })
         }
         val effectItems = listOf("SPEED", "JUMP_BOOST", "NIGHT_VISION", "FIRE_RESISTANCE", "RESISTANCE", "STRENGTH", "SATURATION")
@@ -1623,10 +1632,21 @@ class MenuGuiManager(private val plugin: Diawars) {
             "gamerule" -> {
                 val key = doc.string("key") ?: return
                 if (key !in de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE) return
+                // Explicit enabled (checkbox screens) wins; without it, toggle as before.
+                val explicit = doc.get("enabled")?.takeIf { it.isJsonPrimitive }?.asBoolean
                 configStore.update(eventId) { cfg ->
                     val current = cfg.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true
-                    cfg.copy(gameRules = cfg.gameRules + (key to !current))
+                    cfg.copy(gameRules = cfg.gameRules + (key to (explicit ?: !current)))
                 }
+            }
+            "gamerules_set_all" -> {
+                val enabled = doc.bool("enabled")
+                configStore.update(eventId) { cfg ->
+                    cfg.copy(gameRules = de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.associateWith { enabled })
+                }
+            }
+            "gamerules_reset" -> {
+                configStore.update(eventId) { it.copy(gameRules = de.davidsw.diawars.stores.EventGameRules.DEFAULTS) }
             }
             "effect" -> {
                 val effectName = doc.string("type") ?: return
