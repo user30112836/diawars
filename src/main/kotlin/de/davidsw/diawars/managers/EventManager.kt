@@ -741,6 +741,18 @@ class EventManager(private val plugin: Diawars) {
         config.startingOffHand?.let { player.inventory.setItemInOffHand(it) }
     }
 
+    /**
+     * Re-applies the configured effects after a death in the event world
+     * (death clears all effects; participants get them back on respawn).
+     * Only PLAY sessions carry effects — builders (BUILD) and reviewers
+     * (REVIEW) never had them.
+     */
+    fun reapplyConfiguredEffects(player: Player) {
+        val session = getSession(player.uniqueId) ?: return
+        if (session.mode != SessionMode.PLAY) return
+        applyConfiguredEffects(player, plugin.store.eventConfigStore.getConfig(session.eventId))
+    }
+
     private fun applyConfiguredEffects(player: Player, config: EventConfig) {
         config.effects.forEach { effect ->
             val type = PotionEffectParser.parse(effect.type) ?: return@forEach
