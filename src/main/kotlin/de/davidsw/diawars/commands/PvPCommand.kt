@@ -51,6 +51,10 @@ class PvPCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
     }
 
     private fun handleToggle(player: Player) {
+        if (plugin.eventManager.getSession(player.uniqueId) != null) {
+            player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6\u00ffner gesteuert.</red>"))
+            return
+        }
         val result = manager.togglePvP(player.uniqueId)
 
         when (result) {
@@ -111,6 +115,10 @@ class PvPCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
     }
 
     private fun handleCancel(player: Player) {
+        if (plugin.eventManager.getSession(player.uniqueId) != null) {
+            player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6\u00ffner gesteuert.</red>"))
+            return
+        }
         if (manager.cancelToggle(player.uniqueId)) {
             val message = mm("""
                 <green><bold>PvP-ÄNDERUNG ABGEBROCHEN</bold></green>

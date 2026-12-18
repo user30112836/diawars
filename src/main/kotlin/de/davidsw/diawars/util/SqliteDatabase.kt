@@ -547,6 +547,16 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
         listOf(
             "ALTER TABLE event_configs ADD COLUMN fixed_weather TEXT NOT NULL DEFAULT ''",
         ),
+        // v18: organizer PvP mode (DEFAULT/FORCED_ON/FORCED_OFF) and the
+        // builder-set spawn point (nullable group; null = world spawn).
+        listOf(
+            "ALTER TABLE event_configs ADD COLUMN pvp_mode TEXT NOT NULL DEFAULT 'DEFAULT'",
+            "ALTER TABLE event_configs ADD COLUMN spawn_x REAL",
+            "ALTER TABLE event_configs ADD COLUMN spawn_y REAL",
+            "ALTER TABLE event_configs ADD COLUMN spawn_z REAL",
+            "ALTER TABLE event_configs ADD COLUMN spawn_yaw REAL",
+            "ALTER TABLE event_configs ADD COLUMN spawn_pitch REAL",
+        ),
     )
 
     fun open() {

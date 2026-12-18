@@ -48,8 +48,23 @@ class PvPListener(private val plugin: Diawars): Listener {
         }
     }
 
-    private fun pvpAllowed(attackerId: UUID, victimId: UUID): Boolean =
-        store.isPvPEnabled(attackerId) && store.isPvPEnabled(victimId)
+    private fun pvpAllowed(attackerId: UUID, victimId: UUID): Boolean {
+        // Inside an event world the organizer mode decides (see PvPManager);
+        // both sides must effectively allow it, as outside events.
+        if (manager.inEvent(attackerId) || manager.inEvent(victimId)) {
+            val eventId = plugin.eventManager.getSession(attackerId)?.eventId
+                ?: plugin.eventManager.getSession(victimId)?.eventId
+            if (eventId != null) {
+                return when (plugin.store.eventConfigStore.getConfig(eventId).pvpMode) {
+                    de.davidsw.diawars.stores.EventPvPMode.FORCED_ON -> true
+                    de.davidsw.diawars.stores.EventPvPMode.FORCED_OFF -> false
+                    de.davidsw.diawars.stores.EventPvPMode.DEFAULT ->
+                        manager.isEffectivePvPEnabled(attackerId) && manager.isEffectivePvPEnabled(victimId)
+                }
+            }
+        }
+        return store.isPvPEnabled(attackerId) && store.isPvPEnabled(victimId)
+    }
 
     private fun resolveAttacker(damager: Entity): Player? = when (damager) {
         is Player -> damager

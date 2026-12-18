@@ -2,6 +2,7 @@ package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.stores.EventConfig
+import de.davidsw.diawars.stores.EventSpawnPoint
 import de.davidsw.diawars.stores.EventGameRules
 import de.davidsw.diawars.stores.EventState
 import de.davidsw.diawars.stores.GameEvent
@@ -16,6 +17,7 @@ import org.bukkit.Bukkit.getWorldContainer
 import org.bukkit.Bukkit.unloadWorld
 import org.bukkit.GameMode
 import org.bukkit.GameRules
+import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.WorldCreator
@@ -124,6 +126,7 @@ class EventManager(private val plugin: Diawars) {
 
         states.saveState(player)
         sessions[player.uniqueId] = Session(id, SessionMode.BUILD)
+        plugin.pvpManager.enterEvent(player.uniqueId, id)
 
         player.teleport(world.spawnLocation)
         player.gameMode = GameMode.CREATIVE
@@ -163,8 +166,9 @@ class EventManager(private val plugin: Diawars) {
         suppressAdvancementAnnounce(world)
         states.saveState(player)
         sessions[player.uniqueId] = Session(event.id, SessionMode.BUILD)
+        plugin.pvpManager.enterEvent(player.uniqueId, event.id)
 
-        player.teleport(world.spawnLocation)
+        player.teleport(spawnLocation(world, event.id))
         player.gameMode = GameMode.CREATIVE
         player.inventory.clear()
         player.enderChest.clear()
@@ -174,7 +178,7 @@ class EventManager(private val plugin: Diawars) {
             player.enderChest.clear()
         }
 
-        applyTimeConfig(event.id)
+        applyWorldConfig(event)
 
         return Result.Success("<green>Du bist zu deinem Event <gold>${escape(event.name)}</gold> zurückgekehrt.</green>")
     }
@@ -272,8 +276,9 @@ class EventManager(private val plugin: Diawars) {
         suppressAdvancementAnnounce(world)
         states.saveState(admin)
         sessions[admin.uniqueId] = Session(event.id, SessionMode.REVIEW)
+        plugin.pvpManager.enterEvent(admin.uniqueId, event.id)
 
-        admin.teleport(world.spawnLocation)
+        admin.teleport(spawnLocation(world, event.id))
         admin.gameMode = GameMode.SPECTATOR
 
         return Result.Success("<green>Du prüfst nun das Event <gold>${escape(event.name)}</gold>. Mit <yellow>/event leave</yellow> beendest du die Prüfung.</green>")
@@ -430,6 +435,7 @@ class EventManager(private val plugin: Diawars) {
                 leaveWorld(player)
             } else {
                 sessions.remove(uuid)
+                plugin.pvpManager.leaveEvent(uuid)
             }
             plugin.messageManager.sendOrQueue(uuid, "<gray>Das Event <gold>${escape(event.name)}</gold> wurde von einem Admin gestoppt.</gray>")
         }
@@ -523,6 +529,7 @@ class EventManager(private val plugin: Diawars) {
                 leaveWorld(player)
             } else {
                 sessions.remove(uuid)
+                plugin.pvpManager.leaveEvent(uuid)
             }
             plugin.messageManager.sendOrQueue(uuid, "<gray>Das Event <gold>${escape(event.name)}</gold> ist zu Ende.</gray>")
         }
@@ -563,10 +570,11 @@ class EventManager(private val plugin: Diawars) {
         suppressAdvancementAnnounce(world)
         states.saveState(player)
         sessions[player.uniqueId] = Session(event.id, SessionMode.PLAY)
+        plugin.pvpManager.enterEvent(player.uniqueId, event.id)
 
         val config = plugin.store.eventConfigStore.getConfig(event.id)
 
-        player.teleport(world.spawnLocation)
+        player.teleport(spawnLocation(world, event.id))
         player.gameMode = config.gameMode
         if (!plugin.store.eventInventoryStore.restoreInventory(event.id, player)) {
             applyStartingInventory(player, config)
@@ -592,6 +600,7 @@ class EventManager(private val plugin: Diawars) {
      * instead of leaking event items into the main world.
      */
     fun leaveWorld(player: Player) {
+        plugin.pvpManager.leaveEvent(player.uniqueId)
         val session = sessions.remove(player.uniqueId)
         if (session != null && session.mode != SessionMode.REVIEW) {
             plugin.store.eventInventoryStore.saveInventory(session.eventId, player)
@@ -781,6 +790,103 @@ class EventManager(private val plugin: Diawars) {
         config.effects.forEach { effect ->
             val type = PotionEffectParser.parse(effect.type) ?: return@forEach
             player.addPotionEffect(PotionEffect(type, PotionEffect.INFINITE_DURATION, effect.amplifier, true, false))
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Organizer settings: spawn point, personal gamemode, live application
+    // ------------------------------------------------------------------
+
+    /** The event's entry point: builder-set spawn if stored, else the world spawn. */
+    fun spawnLocation(world: World, eventId: String): Location {
+        val point = plugin.store.eventConfigStore.getConfig(eventId).spawnPoint ?: return world.spawnLocation
+        return Location(world, point.x, point.y, point.z, point.yaw, point.pitch)
+    }
+
+    /** Who may edit an event's config: the builder while BUILD, the creator as organizer while ACTIVE. */
+    fun canEditEventConfig(player: Player, eventId: String): Boolean {
+        val session = getSession(player.uniqueId) ?: return false
+        if (session.eventId != eventId) return false
+        val event = store.getEvent(eventId) ?: return false
+        if (event.creator != player.uniqueId) return false
+        return when (session.mode) {
+            SessionMode.BUILD -> true
+            SessionMode.PLAY -> event.state == EventState.ACTIVE
+            SessionMode.REVIEW -> false
+        }
+    }
+
+    /** Saves the player's current location as the event spawn (BUILD or organizer-PLAY). */
+    fun setEventSpawn(player: Player): Result {
+        val session = getSession(player.uniqueId)
+            ?: return Result.Error("<red>Du befindest dich in keinem Event!</red>")
+        if (!canEditEventConfig(player, session.eventId)) {
+            return Result.Error("<red>Nur der Event-Er\u00f6ffner kann den Spawn setzen!</red>")
+        }
+        val loc = player.location
+        plugin.store.eventConfigStore.update(session.eventId) {
+            it.copy(spawnPoint = EventSpawnPoint(loc.x, loc.y, loc.z, loc.yaw, loc.pitch))
+        }
+        val seconds = (plugin.config.getInt("pvp-toggle.delay-seconds", 300)).coerceAtLeast(0)
+        return Result.Success(
+            "<green>\u2713 Spawnpunkt gesetzt: <gold>${loc.blockX}, ${loc.blockY}, ${loc.blockZ}</gold>. " +
+                "Neue Beitretende und Respawn landen hier (ein Bett hat Vorrang).</green>",
+        )
+    }
+
+    fun clearEventSpawn(player: Player): Result {
+        val session = getSession(player.uniqueId)
+            ?: return Result.Error("<red>Du befindest dich in keinem Event!</red>")
+        if (!canEditEventConfig(player, session.eventId)) {
+            return Result.Error("<red>Nur der Event-Er\u00f6ffner kann den Spawn zur\u00fccksetzen!</red>")
+        }
+        plugin.store.eventConfigStore.update(session.eventId) { it.copy(spawnPoint = null) }
+        return Result.Success("<green>\u2713 Spawnpunkt zur\u00fcckgesetzt \u2013 es gilt wieder der Welt-Spawn.</green>")
+    }
+
+    /** The builder/organizer's own live gamemode (never the participant entry mode). */
+    fun setPersonalGamemode(player: Player, mode: GameMode): Result {
+        val session = getSession(player.uniqueId)
+            ?: return Result.Error("<red>Du befindest dich in keinem Event!</red>")
+        if (!canEditEventConfig(player, session.eventId)) {
+            return Result.Error("<red>Nur der Event-Er\u00f6ffner kann seinen Spielmodus \u00e4ndern!</red>")
+        }
+        player.gameMode = mode
+        return Result.Success("<green>\u2713 Dein Spielmodus wurde auf <gold>${mode.name}</gold> gesetzt.</green>")
+    }
+
+    /**
+     * Applies the current config to everyone already inside the event, so
+     * organizer changes take effect without a rejoin: gamerules/time/weather
+     * on the world, effects reconciled per participant (removed/changed
+     * effects are taken away, not just added), participant gamemode synced.
+     * Starting inventory and spawn intentionally only affect future joins.
+     */
+    fun applyLiveConfig(eventId: String) {
+        val event = store.getEvent(eventId) ?: return
+        applyWorldConfig(event)
+        val config = plugin.store.eventConfigStore.getConfig(eventId)
+        sessions.filter { it.value.eventId == eventId && it.value.mode == SessionMode.PLAY }
+            .keys.toList()
+            .forEach { uuid ->
+                val player = getPlayer(uuid) ?: return@forEach
+                reconcileConfiguredEffects(player, config)
+                player.gameMode = config.gameMode
+            }
+    }
+
+    private fun reconcileConfiguredEffects(player: Player, config: EventConfig) {
+        val desired = config.effects.mapNotNull { effect ->
+            PotionEffectParser.parse(effect.type)?.let { it to effect.amplifier }
+        }.toMap()
+        player.activePotionEffects.forEach { active ->
+            val want = desired[active.type]
+            if (want == null || want != active.amplifier) {
+                player.removePotionEffect(active.type)
+            }
+        }
+        desired.forEach { (type, amplifier) ->
+            player.addPotionEffect(PotionEffect(type, PotionEffect.INFINITE_DURATION, amplifier, true, false))
         }
     }
 }

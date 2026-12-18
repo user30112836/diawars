@@ -150,8 +150,8 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
     private fun handleConfig(player: Player, args: Array<out String>) {
         val session = plugin.eventManager.getSession(player.uniqueId)
-        if (session == null || session.mode != EventManager.SessionMode.BUILD) {
-            player.sendMessage(mm("<red>Du kannst die Event-Konfiguration nur während des Bauens an deinem eigenen Event ändern!</red>"))
+        if (session == null || !plugin.eventManager.canEditEventConfig(player, session.eventId)) {
+            player.sendMessage(mm("<red>Du kannst die Event-Konfiguration nur als Er\u00f6ffner w\u00e4hrend des Bauens oder als Organisator im laufenden Event \u00e4ndern!</red>"))
             return
         }
 
@@ -173,7 +173,47 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                     return
                 }
                 configStore.update(eventId) { it.copy(gameMode = mode) }
+                if (session.mode == EventManager.SessionMode.PLAY) {
+                    plugin.eventManager.applyLiveConfig(eventId)
+                }
                 player.sendMessage(mm("<green>✓ Spielmodus für Beitretende wurde auf <gold>${mode.name}</gold> gesetzt!</green>"))
+            }
+
+            "mygamemode" -> {
+                val mode = args.getOrNull(2)?.uppercase()?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
+                if (mode == null) {
+                    player.sendMessage(mm("<red>Verwendung: /event config mygamemode <survival|creative|adventure|spectator></red>"))
+                    return
+                }
+                respond(player, plugin.eventManager.setPersonalGamemode(player, mode))
+            }
+
+            "pvp" -> {
+                val mode = when (args.getOrNull(2)?.lowercase()) {
+                    "default", "standard" -> de.davidsw.diawars.stores.EventPvPMode.DEFAULT
+                    "on", "an", "forced_on" -> de.davidsw.diawars.stores.EventPvPMode.FORCED_ON
+                    "off", "aus", "forced_off" -> de.davidsw.diawars.stores.EventPvPMode.FORCED_OFF
+                    else -> null
+                }
+                if (mode == null) {
+                    player.sendMessage(mm("<red>Verwendung: /event config pvp <default|on|off></red>"))
+                    return
+                }
+                configStore.update(eventId) { it.copy(pvpMode = mode) }
+                val label = when (mode) {
+                    de.davidsw.diawars.stores.EventPvPMode.DEFAULT -> "Standard (jeder nach eigenem Status)"
+                    de.davidsw.diawars.stores.EventPvPMode.FORCED_ON -> "immer aktiv"
+                    de.davidsw.diawars.stores.EventPvPMode.FORCED_OFF -> "immer aus"
+                }
+                player.sendMessage(mm("<green>✓ PvP-Modus wurde auf <gold>$label</gold> gesetzt!</green>"))
+            }
+
+            "spawn" -> {
+                if (args.getOrNull(2).equals("clear", ignoreCase = true)) {
+                    respond(player, plugin.eventManager.clearEventSpawn(player))
+                } else {
+                    respond(player, plugin.eventManager.setEventSpawn(player))
+                }
             }
 
             "time" -> {
@@ -287,6 +327,10 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
             <gold>=== Event-Konfiguration ===</gold>
             <yellow>/event config info</yellow><gray> - Aktuelle Konfiguration anzeigen</gray>
             <yellow>/event config gamemode <modus></yellow><gray> - Spielmodus für Beitretende</gray>
+            <yellow>/event config mygamemode <modus></yellow><gray> - Dein eigener Spielmodus hier</gray>
+            <yellow>/event config pvp <default|on|off></yellow><gray> - PvP-Modus für alle Teilnehmenden</gray>
+            <yellow>/event config spawn</yellow><gray> - Aktuelle Position als Spawn setzen</gray>
+            <yellow>/event config spawn clear</yellow><gray> - Spawn zurücksetzen (Welt-Spawn)</gray>
             <yellow>/event config time advance</yellow><gray> - Tageszeit läuft normal</gray>
             <yellow>/event config time fixed <ticks></yellow><gray> - Tageszeit fixieren</gray>
             <yellow>/event config gamerule <regel> <on|off></yellow><gray> - Gamerule setzen</gray>
@@ -299,9 +343,19 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
     }
 
     private fun sendConfigInfo(player: Player, config: EventConfig) {
+        val pvpLabel = when (config.pvpMode) {
+            de.davidsw.diawars.stores.EventPvPMode.DEFAULT -> "Standard"
+            de.davidsw.diawars.stores.EventPvPMode.FORCED_ON -> "Immer an"
+            de.davidsw.diawars.stores.EventPvPMode.FORCED_OFF -> "Immer aus"
+        }
+        val spawnLabel = config.spawnPoint?.let {
+            "${it.x.toInt()}, ${it.y.toInt()}, ${it.z.toInt()}"
+        } ?: "Welt-Spawn"
         val lines = mutableListOf(
             "<gold>=== Event-Konfiguration ===</gold>",
             "<gray>Spielmodus: <white>${config.gameMode.name}</white></gray>",
+            "<gray>PvP: <white>$pvpLabel</white></gray>",
+            "<gray>Spawn: <white>$spawnLabel</white></gray>",
             "<gray>Tageszeit: <white>${if (config.advanceTime) "Läuft normal" else "Fixiert auf ${config.fixedTime}"}</white></gray>",
         )
         EventGameRules.CONFIGURABLE.keys.forEach { key ->
@@ -367,14 +421,16 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
                 "cancel" -> return listOf("confirm").filter { it.startsWith(args[1].lowercase()) }
 
-                "config" -> return listOf("info", "gamemode", "time", "gamerule", "effect", "inventory")
+                "config" -> return listOf("info", "gamemode", "mygamemode", "pvp", "spawn", "time", "gamerule", "effect", "inventory")
                     .filter { it.startsWith(args[1].lowercase()) }
             }
         }
 
         if (args.size == 3 && args[0].equals("config", true)) {
             return when (args[1].lowercase()) {
-                "gamemode" -> listOf("survival", "creative", "adventure", "spectator").filter { it.startsWith(args[2].lowercase()) }
+                "gamemode", "mygamemode" -> listOf("survival", "creative", "adventure", "spectator").filter { it.startsWith(args[2].lowercase()) }
+                "pvp" -> listOf("default", "on", "off").filter { it.startsWith(args[2].lowercase()) }
+                "spawn" -> listOf("clear").filter { it.startsWith(args[2].lowercase()) }
                 "time" -> listOf("advance", "fixed").filter { it.startsWith(args[2].lowercase()) }
                 "gamerule" -> EventGameRules.CONFIGURABLE.keys.filter { it.startsWith(args[2].lowercase()) }
                 "effect" -> listOf("add", "remove", "list").filter { it.startsWith(args[2].lowercase()) }

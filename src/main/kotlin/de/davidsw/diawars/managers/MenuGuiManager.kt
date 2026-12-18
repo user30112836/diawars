@@ -270,10 +270,13 @@ class MenuGuiManager(private val plugin: Diawars) {
         val nvEnabled = plugin.nightVisionManager.hasEnabled(player.uniqueId)
         val heldItem = player.inventory.itemInMainHand
         val canOpenInv = de.davidsw.diawars.util.MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == org.bukkit.Material.ENDER_CHEST
+        val inEvent = plugin.eventManager.getSession(player.uniqueId) != null
 
         val buttons = JsonArray()
         run { val slot = 19
-            if (hasPending) {
+            if (inEvent) {
+                buttons.add(buttonJson("pvp", "PvP", "barrier", listOf("Wird vom Event-Er\u00f6ffner gesteuert"), slot, enabled = false))
+            } else if (hasPending) {
                 val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
                 val remaining = plugin.store.pvpStatusStore.getRemainingTime(player.uniqueId)
                 val minutes = remaining / 60
@@ -814,6 +817,10 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("sessionMode", session?.mode?.name ?: "")
             addProperty("sessionEventId", session?.eventId ?: "")
             addProperty(
+                "canEditConfig",
+                session != null && plugin.eventManager.canEditEventConfig(player, session.eventId),
+            )
+            addProperty(
                 "sessionEventName",
                 session?.let { plugin.store.eventStore.getEvent(it.eventId)?.name ?: "" } ?: "",
             )
@@ -863,11 +870,27 @@ class MenuGuiManager(private val plugin: Diawars) {
     private fun buildEventConfig(player: Player, filter: String = ""): JsonObject {
         if (filter.isNotBlank()) eventConfigFilters[player.uniqueId] = filter
         val session = plugin.eventManager.getSession(player.uniqueId)
-        if (session == null || session.mode != EventManager.SessionMode.BUILD) {
+        val event = session?.let { plugin.store.eventStore.getEvent(it.eventId) }
+        val editable = session != null && event != null && plugin.eventManager.canEditEventConfig(player, session.eventId)
+        if (session == null || event == null || !editable) {
+            // Read-only for participants/reviewers of this event; unavailable otherwise.
+            if (session == null || event == null) {
+                return JsonObject().apply {
+                    addProperty("title", "Event-Konfiguration")
+                    addProperty("available", false)
+                    addProperty("error", "Du baust gerade an keinem Event")
+                }
+            }
             return JsonObject().apply {
                 addProperty("title", "Event-Konfiguration")
-                addProperty("available", false)
-                addProperty("error", "Du baust gerade an keinem Event")
+                addProperty("available", true)
+                addProperty("editable", false)
+                addProperty("organizer", false)
+                addProperty("eventId", session.eventId)
+                addProperty("eventName", event.name)
+                addProperty("error", "Nur der Event-Er\u00f6ffner kann die Konfiguration \u00e4ndern.")
+                add("gamerules", JsonArray())
+                add("effects", JsonArray())
             }
         }
         val config = plugin.store.eventConfigStore.getConfig(session.eventId)
@@ -981,9 +1004,22 @@ class MenuGuiManager(private val plugin: Diawars) {
                     GameMode.SPECTATOR -> "Zuschauen"
                 },
             )
+            addProperty("editable", true)
+            addProperty("organizer", session.mode == EventManager.SessionMode.PLAY)
+            addProperty("sessionMode", session.mode.name)
             addProperty("advanceTime", config.advanceTime)
             addProperty("fixedTime", config.fixedTime)
             addProperty("fixedWeather", config.fixedWeather)
+            addProperty("pvpMode", config.pvpMode.name)
+            addProperty("builderGameMode", player.gameMode.name)
+            addProperty("hasSpawnPoint", config.spawnPoint != null)
+            config.spawnPoint?.let { point ->
+                addProperty("spawnX", point.x)
+                addProperty("spawnY", point.y)
+                addProperty("spawnZ", point.z)
+                addProperty("spawnYaw", point.yaw.toDouble())
+                addProperty("spawnPitch", point.pitch.toDouble())
+            }
             addProperty("hasCustomInventory", hasCustomInv)
             add("gamerules", rulesSlice)
             add("effects", effectsSlice)
@@ -1275,6 +1311,16 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun handleTogglesAction(player: Player, action: String, doc: JsonObject) {
         if (action != "click") return
+        // While inside an event world the personal PvP toggle is organizer-controlled.
+        if (doc.string("button") == "pvp" && plugin.eventManager.getSession(player.uniqueId) != null) {
+            when (doc.string("button")) {
+                "pvp" -> {
+                    player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6ffner gesteuert.</red>"))
+                    refresh(player, "toggles")
+                }
+            }
+            return
+        }
         when (doc.string("button")) {
             "pvp" -> {
                 val result = plugin.pvpManager.togglePvP(player.uniqueId)
@@ -1658,8 +1704,8 @@ class MenuGuiManager(private val plugin: Diawars) {
                 refresh(player, "events")
             }
             "config" -> {
-                val session = plugin.eventManager.getSession(player.uniqueId)
-                if (session == null || session.mode != EventManager.SessionMode.BUILD) return
+                val session = plugin.eventManager.getSession(player.uniqueId) ?: return
+                if (!plugin.eventManager.canEditEventConfig(player, session.eventId)) return
                 openGui(player, "event_config")
             }
             "join" -> {
@@ -1678,10 +1724,11 @@ class MenuGuiManager(private val plugin: Diawars) {
     }
 
     private fun handleEventConfigAction(player: Player, action: String, doc: JsonObject) {
-        val session = plugin.eventManager.getSession(player.uniqueId)
-        if (session == null || session.mode != EventManager.SessionMode.BUILD) return
+        val session = plugin.eventManager.getSession(player.uniqueId) ?: return
+        if (!plugin.eventManager.canEditEventConfig(player, session.eventId)) return
         val eventId = session.eventId
         val configStore = plugin.store.eventConfigStore
+        val organizerLive = session.mode == EventManager.SessionMode.PLAY
         when (action) {
             "gamemode" -> configStore.update(eventId) { cfg ->
                 val modes = GameMode.entries.toList()
@@ -1691,6 +1738,23 @@ class MenuGuiManager(private val plugin: Diawars) {
             "gamemode_set" -> {
                 val mode = GameMode.entries.firstOrNull { it.name == doc.string("mode") } ?: return
                 configStore.update(eventId) { it.copy(gameMode = mode) }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
+            }
+            "builder_gamemode_set" -> {
+                val mode = GameMode.entries.firstOrNull { it.name == doc.string("mode") } ?: return
+                respond(player, plugin.eventManager.setPersonalGamemode(player, mode))
+            }
+            "pvp_mode_set" -> {
+                val mode = de.davidsw.diawars.stores.EventPvPMode.entries
+                    .firstOrNull { it.name == doc.string("mode") } ?: return
+                configStore.update(eventId) { it.copy(pvpMode = mode) }
+                // Effective PvP reads the config live; nothing else to push.
+            }
+            "spawn_set" -> {
+                respond(player, plugin.eventManager.setEventSpawn(player))
+            }
+            "spawn_clear" -> {
+                respond(player, plugin.eventManager.clearEventSpawn(player))
             }
             "time_mode" -> {
                 configStore.update(eventId) { it.copy(advanceTime = !it.advanceTime) }
@@ -1749,18 +1813,22 @@ class MenuGuiManager(private val plugin: Diawars) {
                     val current = cfg.gameRules[key] ?: de.davidsw.diawars.stores.EventGameRules.DEFAULTS[key] ?: true
                     cfg.copy(gameRules = cfg.gameRules + (key to (explicit ?: !current)))
                 }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
             }
             "gamerules_set_all" -> {
                 val enabled = doc.bool("enabled")
                 configStore.update(eventId) { cfg ->
                     cfg.copy(gameRules = de.davidsw.diawars.stores.EventGameRules.CONFIGURABLE.keys.associateWith { enabled })
                 }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
             }
             "gamerules_reset" -> {
                 configStore.update(eventId) { it.copy(gameRules = de.davidsw.diawars.stores.EventGameRules.DEFAULTS) }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
             }
             "effects_reset" -> {
                 configStore.update(eventId) { it.copy(effects = emptyList()) }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
             }
             "effect" -> {
                 val effectName = doc.string("type") ?: return
@@ -1774,6 +1842,7 @@ class MenuGuiManager(private val plugin: Diawars) {
                     val filtered = cfg.effects.filterNot { it.type == effectName }
                     cfg.copy(effects = if (newLevel == 0) filtered else filtered + EventPotionEffect(effectName, newLevel - 1))
                 }
+                if (organizerLive) plugin.eventManager.applyLiveConfig(eventId)
             }
         }
         refresh(player, "event_config", eventConfigFilters[player.uniqueId] ?: "")

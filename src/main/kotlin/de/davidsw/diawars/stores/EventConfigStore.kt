@@ -62,12 +62,27 @@ data class EventPotionEffect(
     val amplifier: Int, // 0 = level 1
 )
 
+/** Organizer-controlled PvP for an event: participants' own statuses or a forced mode. */
+enum class EventPvPMode { DEFAULT, FORCED_ON, FORCED_OFF }
+
+/** Builder-set spawn point inside the event world (null in the config = world spawn). */
+data class EventSpawnPoint(
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val yaw: Float,
+    val pitch: Float,
+)
+
 data class EventConfig(
     val gameMode: GameMode = GameMode.SURVIVAL,
     val advanceTime: Boolean = true,
     val fixedTime: Long = 6000L,
     /** "" = weather advances normally, otherwise CLEAR / RAIN / THUNDER (fixed). */
     val fixedWeather: String = "",
+    val pvpMode: EventPvPMode = EventPvPMode.DEFAULT,
+    /** Null = world spawn. */
+    val spawnPoint: EventSpawnPoint? = null,
     val gameRules: Map<String, Boolean> = EventGameRules.DEFAULTS,
     val effects: List<EventPotionEffect> = emptyList(),
     val startingInventory: List<ItemStack?> = emptyList(),
@@ -103,18 +118,34 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
         cache.clear()
         connection.createStatement().use { statement ->
             statement.executeQuery(
-                "SELECT event, gamemode, advance_time, fixed_time, fixed_weather, gamerules, effects, " +
+                "SELECT event, gamemode, advance_time, fixed_time, fixed_weather, pvp_mode, " +
+                    "spawn_x, spawn_y, spawn_z, spawn_yaw, spawn_pitch, gamerules, effects, " +
                     "starting_inventory, starting_armor, starting_offhand FROM event_configs",
             ).use { rs ->
                 while (rs.next()) {
                     try {
                         val eventId = rs.getString("event")
+                        val spawnX = rs.getObject("spawn_x") as? Number
+                        val spawnY = rs.getObject("spawn_y") as? Number
+                        val spawnZ = rs.getObject("spawn_z") as? Number
+                        val spawnPoint = if (spawnX != null && spawnY != null && spawnZ != null) {
+                            EventSpawnPoint(
+                                spawnX.toDouble(), spawnY.toDouble(), spawnZ.toDouble(),
+                                (rs.getObject("spawn_yaw") as? Number)?.toFloat() ?: 0f,
+                                (rs.getObject("spawn_pitch") as? Number)?.toFloat() ?: 0f,
+                            )
+                        } else {
+                            null
+                        }
                         cache[eventId] = EventConfig(
                             gameMode = GameMode.entries.firstOrNull { it.name == rs.getString("gamemode") }
                                 ?: GameMode.SURVIVAL,
                             advanceTime = rs.getInt("advance_time") != 0,
                             fixedTime = rs.getLong("fixed_time"),
                             fixedWeather = rs.getString("fixed_weather") ?: "",
+                            pvpMode = EventPvPMode.entries.firstOrNull { it.name == rs.getString("pvp_mode") }
+                                ?: EventPvPMode.DEFAULT,
+                            spawnPoint = spawnPoint,
                             gameRules = normalizedRules(JsonColumn.booleanMap(rs.getString("gamerules"))),
                             effects = parseEffects(JsonColumn.strings(rs.getString("effects"))),
                             startingInventory = ItemBlob.decodeItems(rs.getBytes("starting_inventory")),
@@ -138,16 +169,21 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
                 continue
             }
             ops += SqlOp(
-                "INSERT INTO event_configs (event, gamemode, advance_time, fixed_time, fixed_weather, gamerules, effects, " +
-                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                "INSERT INTO event_configs (event, gamemode, advance_time, fixed_time, fixed_weather, pvp_mode, " +
+                    "spawn_x, spawn_y, spawn_z, spawn_yaw, spawn_pitch, gamerules, effects, " +
+                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                     "ON CONFLICT(event) DO UPDATE SET gamemode = excluded.gamemode, " +
                     "advance_time = excluded.advance_time, fixed_time = excluded.fixed_time, " +
-                    "fixed_weather = excluded.fixed_weather, " +
+                    "fixed_weather = excluded.fixed_weather, pvp_mode = excluded.pvp_mode, " +
+                    "spawn_x = excluded.spawn_x, spawn_y = excluded.spawn_y, spawn_z = excluded.spawn_z, " +
+                    "spawn_yaw = excluded.spawn_yaw, spawn_pitch = excluded.spawn_pitch, " +
                     "gamerules = excluded.gamerules, effects = excluded.effects, " +
                     "starting_inventory = excluded.starting_inventory, starting_armor = excluded.starting_armor, " +
                     "starting_offhand = excluded.starting_offhand",
                 listOf(
-                    eventId, cfg.gameMode, cfg.advanceTime, cfg.fixedTime, cfg.fixedWeather,
+                    eventId, cfg.gameMode, cfg.advanceTime, cfg.fixedTime, cfg.fixedWeather, cfg.pvpMode.name,
+                    cfg.spawnPoint?.x, cfg.spawnPoint?.y, cfg.spawnPoint?.z,
+                    cfg.spawnPoint?.yaw?.toDouble(), cfg.spawnPoint?.pitch?.toDouble(),
                     JsonColumn.encode(normalizedRules(cfg.gameRules)),
                     JsonColumn.encode(cfg.effects.map { "${it.type}:${it.amplifier}" }),
                     ItemBlob.encodeItems(cfg.startingInventory),

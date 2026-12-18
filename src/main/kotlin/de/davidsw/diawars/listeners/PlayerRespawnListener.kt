@@ -14,7 +14,15 @@ class PlayerRespawnListener(private val plugin: Diawars): Listener {
 
         if (plugin.lobbyManager.isLobbyWorld(deathWorld.name) || plugin.eventManager.isEventWorld(deathWorld.name)) {
             val worldBed = spawnStore.getWorldSpawn(deathWorld.name, player.uniqueId)
-            event.respawnLocation = worldBed ?: deathWorld.spawnLocation
+            // Event worlds: a bed wins, then the builder-set spawn, then the world spawn.
+            val eventSpawn = if (worldBed == null && plugin.eventManager.isEventWorld(deathWorld.name)) {
+                plugin.eventManager.getSession(player.uniqueId)?.let { session ->
+                    plugin.eventManager.spawnLocation(deathWorld, session.eventId)
+                }
+            } else {
+                null
+            }
+            event.respawnLocation = worldBed ?: eventSpawn ?: deathWorld.spawnLocation
             if (plugin.eventManager.isEventWorld(deathWorld.name)) {
                 // Death cleared the configured event effects; restore them a tick after
                 // respawn (same pattern as the night-vision listener).

@@ -1,6 +1,7 @@
 package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.stores.EventPvPMode
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.Bukkit
 import org.bukkit.Bukkit.getCurrentTick
@@ -17,6 +18,44 @@ class PvPManager(private val plugin: Diawars) {
     private val actionbarTasks = ConcurrentHashMap<UUID, Int>()
     private val toggleTasks = ConcurrentHashMap<UUID, Int>()
     private val lastFight = ConcurrentHashMap<UUID, Int>()
+    /**
+     * Players currently inside an event world. The stored status is never
+     * rewritten for the event override: effective status comes from the
+     * event config, and leaving simply drops the entry (any toggle that was
+     * pending at entry was discarded then, so nothing resumes afterwards).
+     */
+    private val eventSnapshots = ConcurrentHashMap<UUID, Boolean>()
+
+    /** Marks [playerId] as inside event [eventId]; any pending toggle is discarded. */
+    fun enterEvent(playerId: UUID, eventId: String) {
+        if (eventSnapshots.containsKey(playerId)) return
+        if (store.hasPendingToggle(playerId)) {
+            cancelToggle(playerId)
+        }
+        eventSnapshots[playerId] = true
+    }
+
+    /** Drops the event override; the main-world status resumes exactly as stored. */
+    fun leaveEvent(playerId: UUID) {
+        eventSnapshots.remove(playerId)
+    }
+
+    fun inEvent(playerId: UUID): Boolean = eventSnapshots.containsKey(playerId)
+
+    /**
+     * PvP status as enforced right now: the organizer mode of the player's
+     * event session wins (FORCED_ON/FORCED_OFF); DEFAULT and outside events
+     * use the stored personal status.
+     */
+    fun isEffectivePvPEnabled(playerId: UUID): Boolean {
+        if (!eventSnapshots.containsKey(playerId)) return store.isPvPEnabled(playerId)
+        val eventId = plugin.eventManager.getSession(playerId)?.eventId ?: return store.isPvPEnabled(playerId)
+        return when (plugin.store.eventConfigStore.getConfig(eventId).pvpMode) {
+            EventPvPMode.FORCED_ON -> true
+            EventPvPMode.FORCED_OFF -> false
+            EventPvPMode.DEFAULT -> store.isPvPEnabled(playerId)
+        }
+    }
 
     fun isInFight(playerId: UUID): Boolean {
         val lastFightTime = lastFight[playerId] ?: return false
@@ -93,6 +132,7 @@ class PvPManager(private val plugin: Diawars) {
 
     fun cleanupPlayer(playerId: UUID) {
         cancelToggle(playerId)
+        leaveEvent(playerId)
         lastFight.remove(playerId)
         stopActionbar(Bukkit.getPlayer(playerId) ?: return)
     }
@@ -113,7 +153,7 @@ class PvPManager(private val plugin: Diawars) {
                     player.sendActionBar(mm("<yellow>PvP-Deaktivierung in ${timeText}</yellow>"))
                 }
             } else {
-                if (store.isPvPEnabled(player.uniqueId)) {
+                if (isEffectivePvPEnabled(player.uniqueId)) {
                     if (isInFight(player.uniqueId)) {
                         val timeLeft = fightTimeRemaining(player.uniqueId)
                         val minutes = floor(timeLeft.toDouble() / 60).toInt()
