@@ -973,20 +973,23 @@ class MenuGuiManager(private val plugin: Diawars) {
         val pagedGeneral = filterParts.getOrNull(0) == "general"
         val (rulesSlice, rulesPage, rulesTotalPages) = if (pagedRules) paged(gamerules) else Triple(gamerules, 0, 1)
         val (effectsSlice, effectsPage, effectsTotalPages) = if (pagedEffects) paged(effects) else Triple(effects, 0, 1)
-        // Allgemein paging: the tab's six sections are the logical rows
-        // (time/weather/spawn sections include their conditional preset/clear
-        // controls). The server computes the section list so the page count
-        // agrees with the render; a page is a slice of that list, and every
-        // section renders only when it is in the slice.
-        val generalRows = mutableListOf("gamemode", "pvp", "time", "weather", "spawn", "builderMode", "inventory")
-        val generalTotalPages = if (generalRows.isEmpty()) 1 else ((generalRows.size - 1) / pageRows) + 1
-        val generalPage = (filterParts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, generalTotalPages - 1)
-        val generalSlice = if (pagedGeneral) {
-            generalRows.drop(generalPage * pageRows).take(pageRows)
-        } else {
-            generalRows
+        // Allgemein paging: the sections have very different heights, so the
+        // server sends the full sub-row list (which conditional controls exist)
+        // and the client packs whole sections into pages by cumulative height.
+        // No slicing/`page` fields for this tab: the client owns the page math.
+        val generalRows = mutableListOf("gamemode", "pvp", "time")
+        if (!config.advanceTime) {
+            generalRows += "timePresets"
+            val presetTicks = setOf(0L, 3000L, 6000L, 12000L, 14000L, 18000L)
+            if (config.fixedTime !in presetTicks) generalRows += "timeNote"
         }
-        val generalJson = JsonArray().apply { generalSlice.forEach { add(it) } }
+        generalRows += "weather"
+        if (config.fixedWeather.isNotEmpty()) generalRows += "weatherPresets"
+        generalRows += "spawn"
+        if (config.spawnPoint != null) generalRows += "spawnClear"
+        generalRows += "builderMode"
+        generalRows += "inventory"
+        val generalJson = JsonArray().apply { generalRows.forEach { add(it) } }
         return JsonObject().apply {
             if (pagedRules) {
                 addProperty("page", rulesPage)
@@ -1004,12 +1007,6 @@ class MenuGuiManager(private val plugin: Diawars) {
                 addProperty("totalPages", effectsTotalPages)
                 addProperty("total", effects.size())
                 addProperty("enabledCount", effects.count { it.asJsonObject.get("level").asInt > 0 })
-            }
-            if (pagedGeneral) {
-                addProperty("page", generalPage)
-                addProperty("totalPages", generalTotalPages)
-                addProperty("total", generalRows.size)
-                addProperty("generalPageIndex", generalPage)
             }
             add("generalRows", generalJson)
             addProperty("title", "Event-Konfiguration")
