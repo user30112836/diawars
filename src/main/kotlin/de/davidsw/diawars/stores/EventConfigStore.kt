@@ -171,7 +171,7 @@ class EventConfigStore(plugin: Diawars) : SqlStore(plugin, "event_configs") {
             ops += SqlOp(
                 "INSERT INTO event_configs (event, gamemode, advance_time, fixed_time, fixed_weather, pvp_mode, " +
                     "spawn_x, spawn_y, spawn_z, spawn_yaw, spawn_pitch, gamerules, effects, " +
-                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "starting_inventory, starting_armor, starting_offhand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                     "ON CONFLICT(event) DO UPDATE SET gamemode = excluded.gamemode, " +
                     "advance_time = excluded.advance_time, fixed_time = excluded.fixed_time, " +
                     "fixed_weather = excluded.fixed_weather, pvp_mode = excluded.pvp_mode, " +
