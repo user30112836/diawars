@@ -970,8 +970,32 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         val pagedRules = filterParts.getOrNull(0) == "rules"
         val pagedEffects = filterParts.getOrNull(0) == "effects"
+        val pagedGeneral = filterParts.getOrNull(0) == "general"
         val (rulesSlice, rulesPage, rulesTotalPages) = if (pagedRules) paged(gamerules) else Triple(gamerules, 0, 1)
         val (effectsSlice, effectsPage, effectsTotalPages) = if (pagedEffects) paged(effects) else Triple(effects, 0, 1)
+        // Allgemein paging: the tab's sections are logical rows (always-visible
+        // plus conditional ones: time presets, weather presets, spawn clear,
+        // legacy-time note). The server computes which rows exist so the page
+        // count agrees with the render; a page is a slice of that row list.
+        val generalRows = mutableListOf("gamemode", "pvp")
+        if (!config.advanceTime) {
+            generalRows += "timePresets"
+            val presetTicks = setOf(0L, 3000L, 6000L, 12000L, 14000L, 18000L)
+            if (config.fixedTime !in presetTicks) generalRows += "timeNote"
+        }
+        generalRows += "weather"
+        if (config.fixedWeather.isNotEmpty()) generalRows += "weatherPresets"
+        generalRows += "spawn"
+        if (config.spawnPoint != null) generalRows += "spawnClear"
+        generalRows += "builderMode"
+        val generalTotalPages = if (generalRows.isEmpty()) 1 else ((generalRows.size - 1) / pageRows) + 1
+        val generalPage = (filterParts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, generalTotalPages - 1)
+        val generalSlice = if (pagedGeneral) {
+            generalRows.drop(generalPage * pageRows).take(pageRows)
+        } else {
+            generalRows
+        }
+        val generalJson = JsonArray().apply { generalSlice.forEach { add(it) } }
         return JsonObject().apply {
             if (pagedRules) {
                 addProperty("page", rulesPage)
@@ -990,6 +1014,13 @@ class MenuGuiManager(private val plugin: Diawars) {
                 addProperty("total", effects.size())
                 addProperty("enabledCount", effects.count { it.asJsonObject.get("level").asInt > 0 })
             }
+            if (pagedGeneral) {
+                addProperty("page", generalPage)
+                addProperty("totalPages", generalTotalPages)
+                addProperty("total", generalRows.size)
+                addProperty("generalPageIndex", generalPage)
+            }
+            add("generalRows", generalJson)
             addProperty("title", "Event-Konfiguration")
             addProperty("available", true)
             addProperty("eventId", session.eventId)
