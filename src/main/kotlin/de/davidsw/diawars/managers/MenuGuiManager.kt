@@ -973,21 +973,12 @@ class MenuGuiManager(private val plugin: Diawars) {
         val pagedGeneral = filterParts.getOrNull(0) == "general"
         val (rulesSlice, rulesPage, rulesTotalPages) = if (pagedRules) paged(gamerules) else Triple(gamerules, 0, 1)
         val (effectsSlice, effectsPage, effectsTotalPages) = if (pagedEffects) paged(effects) else Triple(effects, 0, 1)
-        // Allgemein paging: the tab's sections are logical rows (always-visible
-        // plus conditional ones: time presets, weather presets, spawn clear,
-        // legacy-time note). The server computes which rows exist so the page
-        // count agrees with the render; a page is a slice of that row list.
-        val generalRows = mutableListOf("gamemode", "pvp")
-        if (!config.advanceTime) {
-            generalRows += "timePresets"
-            val presetTicks = setOf(0L, 3000L, 6000L, 12000L, 14000L, 18000L)
-            if (config.fixedTime !in presetTicks) generalRows += "timeNote"
-        }
-        generalRows += "weather"
-        if (config.fixedWeather.isNotEmpty()) generalRows += "weatherPresets"
-        generalRows += "spawn"
-        if (config.spawnPoint != null) generalRows += "spawnClear"
-        generalRows += "builderMode"
+        // Allgemein paging: the tab's six sections are the logical rows
+        // (time/weather/spawn sections include their conditional preset/clear
+        // controls). The server computes the section list so the page count
+        // agrees with the render; a page is a slice of that list, and every
+        // section renders only when it is in the slice.
+        val generalRows = mutableListOf("gamemode", "pvp", "time", "weather", "spawn", "builderMode", "inventory")
         val generalTotalPages = if (generalRows.isEmpty()) 1 else ((generalRows.size - 1) / pageRows) + 1
         val generalPage = (filterParts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, generalTotalPages - 1)
         val generalSlice = if (pagedGeneral) {
