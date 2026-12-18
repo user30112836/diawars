@@ -43,6 +43,17 @@ class PvPManager(private val plugin: Diawars) {
     fun inEvent(playerId: UUID): Boolean = eventSnapshots.containsKey(playerId)
 
     /**
+     * True when the organizer mode of the player's event overrules their
+     * personal PvP status (FORCED_ON/FORCED_OFF); false under DEFAULT and
+     * outside events, where personal toggling works as usual.
+     */
+    fun eventForcesPvP(playerId: UUID): Boolean {
+        if (!eventSnapshots.containsKey(playerId)) return false
+        val eventId = plugin.eventManager.getSession(playerId)?.eventId ?: return false
+        return plugin.store.eventConfigStore.getConfig(eventId).pvpMode != EventPvPMode.DEFAULT
+    }
+
+    /**
      * PvP status as enforced right now: the organizer mode of the player's
      * event session wins (FORCED_ON/FORCED_OFF); DEFAULT and outside events
      * use the stored personal status.

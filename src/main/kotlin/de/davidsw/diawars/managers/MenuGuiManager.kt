@@ -270,11 +270,11 @@ class MenuGuiManager(private val plugin: Diawars) {
         val nvEnabled = plugin.nightVisionManager.hasEnabled(player.uniqueId)
         val heldItem = player.inventory.itemInMainHand
         val canOpenInv = de.davidsw.diawars.util.MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == org.bukkit.Material.ENDER_CHEST
-        val inEvent = plugin.eventManager.getSession(player.uniqueId) != null
+        val pvpForced = plugin.pvpManager.eventForcesPvP(player.uniqueId)
 
         val buttons = JsonArray()
         run { val slot = 19
-            if (inEvent) {
+            if (pvpForced) {
                 buttons.add(buttonJson("pvp", "PvP", "barrier", listOf("Wird vom Event-Er\u00f6ffner gesteuert"), slot, enabled = false))
             } else if (hasPending) {
                 val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
@@ -1342,8 +1342,9 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     private fun handleTogglesAction(player: Player, action: String, doc: JsonObject) {
         if (action != "click") return
-        // While inside an event world the personal PvP toggle is organizer-controlled.
-        if (doc.string("button") == "pvp" && plugin.eventManager.getSession(player.uniqueId) != null) {
+        // Under FORCED_ON/FORCED_OFF the organizer mode overrules the personal
+        // toggle; under DEFAULT (and outside events) toggling works as usual.
+        if (doc.string("button") == "pvp" && plugin.pvpManager.eventForcesPvP(player.uniqueId)) {
             when (doc.string("button")) {
                 "pvp" -> {
                     player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6ffner gesteuert.</red>"))

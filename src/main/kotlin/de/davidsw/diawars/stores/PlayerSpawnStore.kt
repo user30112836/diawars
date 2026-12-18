@@ -54,6 +54,24 @@ class PlayerSpawnStore(plugin: Diawars) : SqlStore(plugin, "player_spawns") {
         markDirty()
     }
 
+    /** Drops a player's bed/world spawn in [worldName] (e.g. the bed was destroyed). */
+    fun clearWorldSpawn(worldName: String, playerId: UUID) {
+        val byPlayer = worldSpawns[worldName] ?: return
+        if (byPlayer.remove(playerId) != null) {
+            if (byPlayer.isEmpty()) worldSpawns.remove(worldName)
+            dirtyWorld.touch(worldName to playerId)
+            markDirty()
+        }
+    }
+
+    /** Drops the player's main-world spawn (bed destroyed in the main world). */
+    fun clearMainSpawn(playerId: UUID) {
+        if (mainSpawns.remove(playerId) != null) {
+            dirtyMain.touch(playerId)
+            markDirty()
+        }
+    }
+
     fun clearWorldSpawns(worldName: String) {
         if (worldSpawns.remove(worldName) != null) {
             clearedWorlds += worldName
