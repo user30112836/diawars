@@ -90,7 +90,15 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     fun handleAction(player: Player, doc: JsonObject) {
         plugin.server.scheduler.runTask(plugin, Runnable {
-            if (!player.isOnline) return@Runnable
+            // Same gates as fetch/preview: client-mod only (canOpenGui) plus
+            // the standard player permission. Payloads are forgeable by any
+            // modified client, so a revoked diawars.use must cut menu actions
+            // off here too, not just at the command declarations.
+            if (!player.isOnline || !canOpenGui(player)) return@Runnable
+            if (!player.hasPermission("diawars.use")) {
+                player.sendMessage(mm("<red>Keine Berechtigung für das Menü.</red>"))
+                return@Runnable
+            }
             val menu = doc.string("menu") ?: return@Runnable
             val action = doc.string("action") ?: return@Runnable
             try {
@@ -1529,14 +1537,10 @@ class MenuGuiManager(private val plugin: Diawars) {
             return
         }
         if (claims.hasClaimedAnyVault(player.uniqueId)) {
-            val claim = claims.getClaimByOwner(player.uniqueId)
-            if (claim == null) {
-                player.sendMessage(mm("<red>Du hast kein Vault beansprucht!</red>"))
-                return
-            }
-            val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
-            claims.unclaim(claim.vaultId)
-            player.sendMessage(mm("<yellow>Du hast dein Vault <gold>$vaultName</gold> freigegeben.</yellow>"))
+            // Legacy no-id claim must never toggle into unclaim: a duplicate
+            // or racy claim action would otherwise silently destroy the
+            // player's claim (unclaiming is the explicit "unclaim" action).
+            player.sendMessage(mm("<red>Du hast bereits ein Vault beansprucht! Zum Freigeben nutze die Vault-Verwaltung.</red>"))
             return
         }
         val vault = plugin.vaultManager.findNearbyVault(player.location)
@@ -1555,7 +1559,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             return
         }
         claims.claim(vault.id, player.uniqueId)
-        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${vault.displayName}</gold> beansprucht!</green>"))
+        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${escape(vault.displayName)}</gold> beansprucht!</green>"))
     }
 
     private fun handleVaultListAction(player: Player, action: String, doc: JsonObject) {
@@ -1872,6 +1876,13 @@ class MenuGuiManager(private val plugin: Diawars) {
         when (action) {
             "upload" -> plugin.imageManager.requestUploadUi(player)
             "get" -> {
+                // Same ban gate as /image get and the image section itself:
+                // a banned player must not pull map items through the menu.
+                if (plugin.imageManager.isBanned(player.uniqueId)) {
+                    pendingImageErrors[player.uniqueId] =
+                        "Du bist für die Bilder-Funktion gesperrt! Wende dich an einen Admin."
+                    return
+                }
                 val count = (doc.get("count")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1).coerceIn(1, 64)
                 val files = doc.get("files")?.takeIf { it.isJsonArray }?.asJsonArray
                     ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive }?.asString }

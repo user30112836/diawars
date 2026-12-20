@@ -74,7 +74,11 @@ class TeamManager(private val plugin: Diawars) {
     }
 
     fun arePlayersInSameTeam(playerA: UUID, playerB: UUID): Boolean {
-        return getPlayerTeam(playerA) == getPlayerTeam(playerB)
+        // Two teamless players are NOT in the same team: null == null must
+        // not satisfy same-team checks (vault invites must not let a
+        // teamless owner invite a teamless target).
+        val team = getPlayerTeam(playerA) ?: return false
+        return team == getPlayerTeam(playerB)
     }
 
     fun getTeamMembers(team: Team): Set<UUID> = playerTeams.filterValues { it == team }.keys
