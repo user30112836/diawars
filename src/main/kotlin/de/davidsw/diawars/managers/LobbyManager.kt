@@ -174,7 +174,7 @@ class LobbyManager(private val plugin: Diawars) {
         if (onboarding.hasReceivedStarterDiamonds(player.uniqueId)) return
         // Players without a team are kicked on join: don't consume their
         // one-time reward, they receive it on the join after being added.
-        if (!plugin.teamManager.isPlayerInTeam(player.uniqueId) && !player.isOp) return
+        if (!plugin.teamManager.isPlayerInTeam(player.uniqueId) && !player.hasPermission("diawars.admin")) return
         onboarding.markStarterDiamondsReceived(player.uniqueId)
         val amount = plugin.config.getInt("starter-diamonds", 32)
         if (amount > 0) {

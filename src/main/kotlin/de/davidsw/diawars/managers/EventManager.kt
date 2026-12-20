@@ -687,7 +687,13 @@ class EventManager(private val plugin: Diawars) {
     }
 
     fun handlePlayerJoin(player: Player) {
-        if (sessions.containsKey(player.uniqueId)) return
+        val existingSession = sessions[player.uniqueId]
+        if (existingSession != null) {
+            // Quit removed the PvP event snapshot (PvPListener cleanup);
+            // restore it so FORCED PvP modes keep blocking personal toggles.
+            plugin.pvpManager.enterEvent(player.uniqueId, existingSession.eventId)
+            return
+        }
         if (!states.hasSavedState(player.uniqueId)) return
 
         states.restoreState(player)

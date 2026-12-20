@@ -16,7 +16,7 @@ import org.bukkit.event.player.PlayerMoveEvent
 class PlayerEventListener(private val plugin: Diawars): Listener {
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) {
-        if (!plugin.teamManager.isPlayerInTeam(event.player.uniqueId) && !event.player.isOp) {
+        if (!plugin.teamManager.isPlayerInTeam(event.player.uniqueId) && !event.player.hasPermission("diawars.admin")) {
             event.player.kick(mm("<red>Du bist kein Teammitglied!</red> <yellow>Melde dich bei einem Admin um einem Team beizutreten.</yellow>"))
             return
         }

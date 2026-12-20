@@ -82,7 +82,7 @@ class PlaytimeManager(private val plugin: Diawars) {
                 }
             }
         }
-        store.queueSample(now, plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp })
+        store.queueSample(now, plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.hasPermission("diawars.admin") })
     }
 
     fun handleJoin(player: Player) {
@@ -540,7 +540,7 @@ class PlaytimeManager(private val plugin: Diawars) {
                 "<gray>Noch keine Samples vorhanden.</gray>",
             )
         }
-        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
+        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.hasPermission("diawars.admin") }
         val min = samples.minOf { it.onlineCount }
         val max = samples.maxOf { it.onlineCount }
         val avg = samples.map { it.onlineCount }.average()

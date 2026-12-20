@@ -306,6 +306,7 @@ class Diawars : JavaPlugin() {
         server.pluginManager.registerEvents(BugListener(this), this)
         server.pluginManager.registerEvents(DiamondBundleListener(this), this)
         server.pluginManager.registerEvents(AfkActivityListener(this), this)
+        server.pluginManager.registerEvents(AdminModListener(this), this)
         server.pluginManager.registerEvents(InventoryInspectListener(), this)
         server.pluginManager.registerEvents(ClientInfoListener(this), this)
         server.pluginManager.registerEvents(ImageListener(this), this)

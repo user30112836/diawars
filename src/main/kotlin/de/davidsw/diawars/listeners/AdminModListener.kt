@@ -4,7 +4,9 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import de.davidsw.diawars.Diawars
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.messaging.PluginMessageListener
 
 /**
@@ -42,6 +44,11 @@ class AdminModListener(
         const val OPEN_CHANNEL = "diawars:admin_open"
 
         private val GSON = Gson()
+    }
+
+    @EventHandler
+    fun onPlayerQuit(event: PlayerQuitEvent) {
+        plugin.adminGuiManager.clearAdminModUser(event.player.uniqueId)
     }
 
     override fun onPluginMessageReceived(

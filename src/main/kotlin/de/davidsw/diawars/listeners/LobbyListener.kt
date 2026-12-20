@@ -13,10 +13,16 @@ import org.bukkit.event.entity.FoodLevelChangeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
+import org.bukkit.event.player.PlayerQuitEvent
 
 class LobbyListener(plugin: Diawars): Listener {
     private val manager = plugin.lobbyManager
     private val countdownManager = plugin.countdownManager
+
+    @EventHandler
+    fun onPlayerQuit(event: PlayerQuitEvent) {
+        manager.forgetLobby(event.player.uniqueId)
+    }
 
     @EventHandler
     fun onPlayerJoin(event: PlayerJoinEvent) {

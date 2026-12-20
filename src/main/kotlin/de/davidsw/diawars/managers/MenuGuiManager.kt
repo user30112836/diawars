@@ -2029,5 +2029,9 @@ class MenuGuiManager(private val plugin: Diawars) {
 
     fun clearPlayer(playerId: UUID) {
         cancelArmedAt.remove(playerId)
+        pageRows.remove(playerId)
+        pendingImageErrors.remove(playerId)
+        pendingImageSuccesses.remove(playerId)
+        eventConfigFilters.remove(playerId)
     }
 }
