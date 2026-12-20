@@ -157,18 +157,18 @@ class ClientInfoListener(
             1 -> {
                 val mod = displayNames.first()
                 mm(
-                    "<red>Die Mod <gold>${escape(mod)}</gold> ist auf diesem Server nicht erlaubt! " +
+                    "<red>Die Mod <gold>$mod</gold> ist auf diesem Server nicht erlaubt! " +
                             "Bitte entferne sie und verbinde dich erneut.</red>"
                 )
             }
             in 2..10 -> {
-                val modList = displayNames.joinToString(", ") { escape(it) }
+                val modList = displayNames.joinToString(", ")
                 mm(
                     "<red>Die folgenden Mods sind auf diesem Server nicht erlaubt: <gold>$modList</gold></red>"
                 )
             }
             else -> {
-                val modList = displayNames.take(5).joinToString(", ") { escape(it) }
+                val modList = displayNames.take(5).joinToString(", ")
                 mm(
                     "<red>Die folgenden Mods sind auf diesem Server nicht erlaubt: <gold>$modList</gold> " +
                             "+ ${displayNames.size - 5} weitere</red>"
