@@ -1040,6 +1040,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "list" -> handleImageList(sender, args.drop(1))
             "inspect" -> handleImageInspect(sender, args.drop(1))
             "remove" -> handleImageRemove(sender, args.drop(1))
+            "removegroup" -> handleImageRemoveGroup(sender, args.drop(1))
             "ban" -> handleImageBan(sender, args.drop(1))
             "unban" -> handleImageUnban(sender, args.drop(1))
             else -> sendImageHelp(sender)
@@ -1201,6 +1202,26 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         }
         plugin.imageManager.deleteImage(target.uniqueId, file)
         sender.sendMessage(mm("<green>✓ Bild <gold>${escape(file)}</gold> von <gold>${escape(target.name ?: "?")}</gold> gelöscht!</green>"))
+    }
+
+    private fun handleImageRemoveGroup(sender: CommandSender, args: List<String>) {
+        if (args.isEmpty()) {
+            sender.sendMessage(mm("<red>Verwendung: /admin image removegroup <spieler> <basisname></red>"))
+            return
+        }
+        val target = resolveKnownPlayer(args[0])
+        if (target == null) {
+            sender.sendMessage(mm("<red>Dieser Spieler ist unbekannt!</red>"))
+            return
+        }
+        // Base names may contain spaces: join everything after the player name.
+        val base = args.drop(1).joinToString(" ").trim()
+        val removed = plugin.imageManager.deleteImageGroup(target.uniqueId, base)
+        if (removed == 0) {
+            sender.sendMessage(mm("<red>Kein Bild oder keine Bildgruppe <gold>${escape(base)}</gold> gefunden!</red>"))
+            return
+        }
+        sender.sendMessage(mm("<green>✓ <gold>$removed</gold> Bild(er) der Gruppe <gold>${escape(base)}</gold> von <gold>${escape(target.name ?: "?")}</gold> gelöscht!</green>"))
     }
 
     private fun sendImageHelp(sender: CommandSender) {

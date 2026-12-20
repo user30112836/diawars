@@ -303,6 +303,36 @@ class ImageManager(private val plugin: Diawars) {
         return match.groupValues[1]
     }
 
+    /**
+     * Deletes one image or a whole split group ([base] plus its ` (k)` parts)
+     * in one pass: files first, then a single map sweep + broadcast instead
+     * of per-part commands each rescanning every map.
+     */
+    fun deleteImageGroup(owner: UUID, base: String): Int {
+        val group = listImages(owner).filter { it == base || splitPartBase(it) == base }
+        if (group.isEmpty()) return 0
+        var count = 0
+        for (file in group) {
+            val f = imageFile(owner, file)
+            if (!f.isFile) continue
+            if (f.delete()) count++
+            try {
+                thumbFile(owner, file).delete()
+            } catch (_: Exception) {
+            }
+            dropHash(owner, file)
+            plugin.store.imageDisplayNameStore.remove(owner, file)
+        }
+        if (count > 0) {
+            synchronized(imageListLock) {
+                imageListCache[owner]?.removeAll(group.toSet())
+            }
+            plugin.store.imageSplitPatternStore.remove(owner, base)
+            replaceMapsWithPlaceholder(owner, null)
+        }
+        return count
+    }
+
     fun deleteAllImages(owner: UUID): Int {
         val dir = playerDir(owner)
         if (!dir.isDirectory) {
@@ -349,9 +379,11 @@ class ImageManager(private val plugin: Diawars) {
             view.renderers.clear()
             view.addRenderer(ImageMapRenderer(plugin, owner, ref.file, placeholder = true))
         }
+        // Notify even when no map referenced the image: admin/other viewers
+        // may still hold a cached copy that must be purged.
+        notifyImageDeleted(owner, file)
         if (affected.isEmpty()) return
         plugin.store.imageMapStore.saveImmediately()
-        notifyImageDeleted(owner, file)
         plugin.logger.info("Replaced ${affected.size} map(s) with the placeholder after deleting ${file ?: "all images"} of $owner.")
     }
 
@@ -445,6 +477,15 @@ class ImageManager(private val plugin: Diawars) {
                 player.sendPluginMessage(plugin, ImageListener.DATA_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(json))
             } catch (e: Exception) {
                 plugin.logger.warning("Could not notify ${player.name} about the image refresh: ${e.message}")
+            }
+            try {
+                // Like the deleted broadcast, admins with the admin mod get
+                // it on their channel too so their viewer clears error marks.
+                if (plugin.adminGuiManager.hasAdminMod(player.uniqueId)) {
+                    player.sendPluginMessage(plugin, ImageListener.ADMIN_DATA_CHANNEL, ImageListener.writeVarIntPrefixedUtf8(json))
+                }
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not notify admin ${player.name} about the image refresh: ${e.message}")
             }
         }
     }
