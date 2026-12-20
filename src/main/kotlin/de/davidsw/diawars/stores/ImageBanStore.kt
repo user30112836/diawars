@@ -13,7 +13,8 @@ import java.util.UUID
  * [de.davidsw.diawars.managers.ImageManager.banPlayer]).
  */
 class ImageBanStore(plugin: Diawars) : SqlStore(plugin, "image_bans") {
-    private val banned = mutableSetOf<UUID>()
+    // Concurrent set: read from map-render threads as well as main.
+    private val banned = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<UUID, Boolean>())
     private val dirty = DirtyKeys<UUID>()
 
     init {

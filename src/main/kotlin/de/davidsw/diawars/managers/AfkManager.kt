@@ -51,6 +51,12 @@ class AfkManager(private val plugin: Diawars) {
      * players with the client activity channel — their mod is authoritative.
      */
     fun recordActivity(playerId: UUID) {
+        // Async chat reaches this too: clearAfk's side effects (list names,
+        // pending-message delivery, reward restart) are main-thread work.
+        if (!org.bukkit.Bukkit.isPrimaryThread()) {
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, Runnable { recordActivity(playerId) })
+            return
+        }
         val player = getPlayer(playerId)
         if (player != null && usesClientActivity(player)) {
             return

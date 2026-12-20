@@ -17,7 +17,8 @@ enum class Team(val configKey: String, var displayName: String) {
 }
 
 class TeamManager(private val plugin: Diawars) {
-    private val playerTeams = mutableMapOf<UUID, Team>()
+    // ConcurrentHashMap: read from the async chat thread as well as main.
+    private val playerTeams = java.util.concurrent.ConcurrentHashMap<UUID, Team>()
     private val teamSpawns = mutableMapOf<Team, CachedTeamSpawn>()
     private val teamsFile = ConfigFiles.resolve(plugin, "teams.yml")
 
@@ -30,7 +31,7 @@ class TeamManager(private val plugin: Diawars) {
         config.getStringList("${team.configKey}.players").forEach { uuidString ->
             try {
                 val uuid = UUID.fromString(uuidString)
-                if (uuid in playerTeams) {
+                if (playerTeams.containsKey(uuid)) {
                     plugin.logger.warning("$uuidString exists in multiple teams, current team: $team")
                 }
                 playerTeams[uuid] = team

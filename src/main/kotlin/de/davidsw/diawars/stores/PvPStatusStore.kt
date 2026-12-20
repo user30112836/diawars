@@ -23,7 +23,8 @@ data class PvPStatus(
 private const val TICKS_PER_SECOND = 20
 
 class PvPStatusStore(plugin: Diawars) : SqlStore(plugin, "pvp_status") {
-    private val cache = mutableMapOf<UUID, PvPStatus>()
+    // ConcurrentHashMap: read from the async chat thread as well as main.
+    private val cache = java.util.concurrent.ConcurrentHashMap<UUID, PvPStatus>()
     private val dirty = DirtyKeys<UUID>()
     private val toggleDelaySeconds get() = plugin.config.getInt("pvp-toggle.delay-seconds", 300)
 

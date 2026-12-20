@@ -63,9 +63,17 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
 
     private val lock = ReentrantLock()
     private val executor: ExecutorService =
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "diawars-db").apply { isDaemon = true }
-        }
+        // Bounded queue: a wedged DB thread must not accumulate writes
+        // without limit. Rejected batches fall back to inline execution in
+        // [submit] (and land in the retry queue there if the DB is broken).
+        java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+            java.util.concurrent.LinkedBlockingQueue(10_000),
+            java.util.concurrent.ThreadFactory { runnable ->
+                Thread(runnable, "diawars-db").apply { isDaemon = true }
+            },
+            java.util.concurrent.ThreadPoolExecutor.AbortPolicy(),
+        )
 
     private var connection: Connection? = null
 
