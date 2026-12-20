@@ -68,15 +68,43 @@ class DiamondLimitManager(private val plugin: Diawars) {
                     left -= keep
                 }
                 Material.DIAMOND_BLOCK -> {
-                    val keep = minOf(item.amount, left / 9)
-                    val drop = item.amount - keep
-                    inv.setItem(i, if (keep == 0) null else item.clone().apply { amount = keep })
-                    if (drop > 0) {
-                        player.location.world?.dropItemNaturally(player.location, ItemStack(Material.DIAMOND_BLOCK, drop))
+                    // Value-based: never drop more than the excess. Dropping
+                    // whole blocks overshot whenever the excess was not a
+                    // multiple of 9 (lost up to 8 extra diamonds).
+                    val slotValue = item.amount * 9
+                    val keepValue = minOf(slotValue, left)
+                    val dropValue = slotValue - keepValue
+                    val keepBlocks = keepValue / 9
+                    val keepLoose = keepValue % 9
+                    inv.setItem(
+                        i,
+                        when {
+                            keepValue == 0 -> null
+                            keepBlocks > 0 -> item.clone().apply { amount = keepBlocks }
+                            else -> ItemStack(Material.DIAMOND, keepValue)
+                        },
+                    )
+                    if (keepBlocks > 0 && keepLoose > 0) {
+                        // The slot holds the kept blocks; the loose remainder
+                        // goes through the normal inventory (drops if full).
+                        val leftover = inv.addItem(ItemStack(Material.DIAMOND, keepLoose))
+                        leftover.values.forEach { stack ->
+                            player.location.world?.dropItemNaturally(player.location, stack)
+                                ?.also { it.pickupDelay = 40 }
+                        }
+                    }
+                    val dropBlocks = dropValue / 9
+                    val dropLoose = dropValue % 9
+                    if (dropBlocks > 0) {
+                        player.location.world?.dropItemNaturally(player.location, ItemStack(Material.DIAMOND_BLOCK, dropBlocks))
                             ?.also { it.pickupDelay = 40 }
                     }
-                    remaining -= drop * 9
-                    left -= keep * 9
+                    if (dropLoose > 0) {
+                        player.location.world?.dropItemNaturally(player.location, ItemStack(Material.DIAMOND, dropLoose))
+                            ?.also { it.pickupDelay = 40 }
+                    }
+                    remaining -= dropValue
+                    left -= keepValue
                 }
                 else -> continue
             }

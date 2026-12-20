@@ -55,7 +55,7 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 respond(sender, plugin.eventManager.withdrawSubmission(sender, args[1]))
             }
 
-            "cancel" -> handleCancel(sender)
+            "cancel" -> handleCancel(sender, args.getOrNull(1)?.equals("confirm", ignoreCase = true) == true)
 
             "leave" -> respond(sender, plugin.eventManager.leaveEvent(sender))
 
@@ -84,7 +84,11 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
      * (they cannot click chat links). Invalid requests keep answering like
      * before instead of asking for a pointless confirmation.
      */
-    private fun handleCancel(sender: Player) {
+    private fun handleCancel(sender: Player, confirmed: Boolean) {
+        if (confirmed) {
+            respond(sender, plugin.eventManager.cancelEvent(sender))
+            return
+        }
         val session = plugin.eventManager.getSession(sender.uniqueId)
         if (session == null || session.mode != EventManager.SessionMode.BUILD) {
             respond(sender, plugin.eventManager.cancelEvent(sender))
