@@ -127,26 +127,38 @@ class AdminGuiManager(private val plugin: Diawars) {
 
             val data = try {
                 buildSection(section, filter, player)
+                    ?: JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
             } catch (e: Exception) {
                 plugin.logger.warning("Admin GUI data for section '$section' failed: ${e.message}")
-                null
+                JsonObject().apply { addProperty("error", "Daten konnten nicht geladen werden.") }
             }
-            if (data == null) return@Runnable
             sendData(player, section, filter, data)
         })
     }
 
     private fun sendData(player: Player, section: String, filter: String, data: JsonObject) {
-        val answer = JsonObject().apply {
+        var answer = JsonObject().apply {
             addProperty("section", section)
             addProperty("filter", filter)
             add("data", data)
+        }
+        var json = answer.toString()
+        // The plugin-message string cap is 32767 bytes; an oversized section
+        // must degrade to an error answer instead of throwing on every poll.
+        if (json.toByteArray(Charsets.UTF_8).size > 32000) {
+            plugin.logger.warning("Admin GUI section '$section' exceeds the wire limit and was replaced by an error answer.")
+            answer = JsonObject().apply {
+                addProperty("section", section)
+                addProperty("filter", filter)
+                add("data", JsonObject().apply { addProperty("error", "Daten zu groß für die Übertragung.") })
+            }
+            json = answer.toString()
         }
         try {
             player.sendPluginMessage(
                 plugin,
                 AdminModListener.DATA_CHANNEL,
-                ImageListener.writeVarIntPrefixedUtf8(answer.toString()),
+                ImageListener.writeVarIntPrefixedUtf8(json),
             )
         } catch (e: Exception) {
             plugin.logger.warning("Could not send admin GUI data '$section' to ${player.name}: ${e.message}")
@@ -189,6 +201,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("pendingEvents", plugin.eventManager.listByState(EventState.SUBMITTED).size)
         addProperty("onlinePlayers", plugin.server.onlinePlayers.size)
         addProperty("lobbyLocked", plugin.lobbyManager.locked)
+        addProperty("manualLocked", plugin.lobbyManager.manualLocked)
         addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
         addProperty("countdownActive", plugin.countdownManager.isRunning())
         addProperty("countdownRemainingSeconds", plugin.countdownManager.remainingSeconds())
@@ -206,8 +219,10 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("startedBy", countdown.startedBy() ?: "")
         addProperty("startedAtEpochSeconds", countdown.startedAtEpochSeconds())
         addProperty("serverNowEpochSeconds", System.currentTimeMillis() / 1000)
+        addProperty("zoneOffsetSeconds", java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds)
         addProperty("defaultSeconds", plugin.config.getInt("countdown.default-seconds", 600))
         addProperty("lobbyLocked", plugin.lobbyManager.locked)
+        addProperty("manualLocked", plugin.lobbyManager.manualLocked)
         addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
     }
 
@@ -451,6 +466,8 @@ class AdminGuiManager(private val plugin: Diawars) {
             }
         }
         return JsonObject().apply {
+            addProperty("serverNowEpochSeconds", System.currentTimeMillis() / 1000)
+            addProperty("zoneOffsetSeconds", java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds)
             add("items", items)
             add("counts", JsonObject().apply {
                 addProperty("pending", plugin.eventManager.listByState(EventState.SUBMITTED).size)
@@ -651,7 +668,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         val now = System.currentTimeMillis()
         val since = now - windowMinutes * 60_000L
         val samples = plugin.store.playtimeStore.getOnlineSamples(since, 5000)
-        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.isOp }
+        val current = plugin.server.onlinePlayers.count { plugin.teamManager.isPlayerInTeam(it.uniqueId) || it.hasPermission("diawars.admin") }
         return JsonObject().apply {
             addProperty("mode", "server")
             addProperty("minutes", windowMinutes)
@@ -671,7 +688,16 @@ class AdminGuiManager(private val plugin: Diawars) {
                 })
             }
             add("samples", arr)
-            add("recent", arr) // compatibility
+            // Trim oldest samples until the section fits the 32767-byte wire
+            // cap with headroom (the chart shows the most recent window).
+            // (No duplicate "recent" array: it doubled the payload past the
+            // cap on any server with ~6h+ of samples.)
+            while (arr.size() > 1 && toString().toByteArray(Charsets.UTF_8).size > 30000) {
+                val removeCount = (arr.size() / 2).coerceAtLeast(1)
+                repeat(removeCount) { arr.remove(0) }
+                remove("samplesCount")
+                addProperty("samplesCount", arr.size())
+            }
         }
     }
 
