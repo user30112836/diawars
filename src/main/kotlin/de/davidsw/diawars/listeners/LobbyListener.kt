@@ -58,6 +58,7 @@ class LobbyListener(plugin: Diawars): Listener {
     fun onPlayerMove(event: PlayerMoveEvent) {
         val player = event.player
         if (!manager.isLobbyWorld(player.world.name)) return
+        if (event.from.blockX == event.to.blockX && event.from.blockY == event.to.blockY && event.from.blockZ == event.to.blockZ) return
         // Void damage is cancelled in the lobby, so falling players would fall
         // forever: rescue them back to the lobby spawn instead.
         if (event.to.y <= -64) {

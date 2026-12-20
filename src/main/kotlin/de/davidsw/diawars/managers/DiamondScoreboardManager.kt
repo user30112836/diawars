@@ -37,6 +37,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         val components: Set<ScoreboardComponent>,
     )
     private val lastState = mutableMapOf<UUID, BoardState>()
+    private val lastListNames = mutableMapOf<UUID, net.kyori.adventure.text.Component>()
 
     fun start() {
         stop()
@@ -51,11 +52,15 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
     }
 
     fun update() {
-        for (player in getOnlinePlayers()) {
+        val online = getOnlinePlayers()
+        for (player in online) {
             plugin.store.playerDiamondStore.snapshotIfChanged(player)
             updateListName(player)
             updateSidebar(player)
         }
+        // Drop cached list names of offline players.
+        val onlineIds = online.mapTo(HashSet()) { it.uniqueId }
+        lastListNames.keys.retainAll(onlineIds)
         updateNameTags()
     }
 
@@ -79,7 +84,12 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         } else {
             mm("<$playerColor>${player.name}</$playerColor>")
         }
-        player.playerListName(name)
+        // Setting the list name unconditionally re-sends it every update
+        // (2s) even when nothing changed; component equality is structural.
+        if (lastListNames[player.uniqueId] != name) {
+            lastListNames[player.uniqueId] = name
+            player.playerListName(name)
+        }
     }
 
     // ---- Nametag (name above the player head) ----
@@ -94,11 +104,17 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         val scoreboards = LinkedHashSet<Scoreboard>()
         scoreboards.add(getScoreboardManager().mainScoreboard)
         for (player in players) scoreboards.add(player.scoreboard)
-        for (scoreboard in scoreboards) applyNameTags(scoreboard, players)
+        // Compute each player's nametag state once, not once per scoreboard.
+        val states = players.associate { it.uniqueId to nameTagState(it) }
+        for (scoreboard in scoreboards) applyNameTags(scoreboard, players, states)
     }
 
     /** Creates/updates one per-player `dw_*` team per online player on [scoreboard]. */
     fun applyNameTags(scoreboard: Scoreboard, players: List<Player>) {
+        applyNameTags(scoreboard, players, players.associate { it.uniqueId to nameTagState(it) })
+    }
+
+    private fun applyNameTags(scoreboard: Scoreboard, players: List<Player>, states: Map<UUID, NameTagState>) {
         val onlineEntries = players.mapTo(HashSet()) { it.scoreboardEntryName }
 
         // drop leftover nametag teams for players that are no longer online
@@ -108,7 +124,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         }
 
         for (player in players) {
-            val state = nameTagState(player)
+            val state = states[player.uniqueId] ?: nameTagState(player)
             val teamName = nameTagTeamName(player)
             val team = scoreboard.getTeam(teamName) ?: scoreboard.registerNewTeam(teamName)
             val entry = player.scoreboardEntryName

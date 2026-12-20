@@ -27,7 +27,7 @@ class EventInventoryStore(plugin: Diawars) : SqlStore(plugin, "event_player_inve
         load()
     }
 
-    fun saveInventory(eventId: String, player: Player) {
+    fun saveInventory(eventId: String, player: Player, deferred: Boolean = false) {
         val perEvent = cache.getOrPut(eventId) { mutableMapOf() }
         perEvent[player.uniqueId] = EventPlayerInventory(
             inventory = player.inventory.storageContents.map { it?.clone() },
@@ -38,7 +38,7 @@ class EventInventoryStore(plugin: Diawars) : SqlStore(plugin, "event_player_inve
         // Custody transfer (leaveWorld/saveActiveInventories): persist synchronously
         // so a crash cannot resurrect a stale snapshot and duplicate inventories.
         dirty.touch(eventId to player.uniqueId)
-        flushNow()
+        if (!deferred) flushNow()
     }
 
     fun getInventory(eventId: String, playerId: UUID) = cache[eventId]?.get(playerId)

@@ -120,7 +120,7 @@ class LeaderboardManager(private val plugin: Diawars) {
     fun dayStartOf(date: LocalDate): Long = leaderboardDayStart(date)
 
     fun dateOfDayStart(dayStart: Long): LocalDate =
-        Instant.ofEpochSecond(dayStart).atZone(ZoneId.systemDefault()).toLocalDate()
+        Instant.ofEpochSecond(dayStart).atZone(SERVER_ZONE).toLocalDate()
 
     fun weekStartDate(date: LocalDate): LocalDate =
         date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -163,7 +163,7 @@ class LeaderboardManager(private val plugin: Diawars) {
         DATE_FORMAT.format(dateOfDayStart(dayStart))
 
     fun formatDateTime(epochSeconds: Long): String =
-        DATE_TIME_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()))
+        DATE_TIME_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(SERVER_ZONE))
 
     fun deadlineLabel(period: LeaderboardPeriod, periodStart: Long): String {
         val deadline = deadlineEpochSeconds(period, periodStart)
@@ -534,6 +534,7 @@ class LeaderboardManager(private val plugin: Diawars) {
     }
 
     companion object {
+        private val SERVER_ZONE: ZoneId = ZoneId.systemDefault()
         const val CONFIG_FILE = "leaderboards.yml"
 
         private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")

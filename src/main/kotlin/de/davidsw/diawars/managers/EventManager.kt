@@ -526,13 +526,17 @@ class EventManager(private val plugin: Diawars) {
         sessions.filter { it.value.eventId == id }.keys.toList().forEach { uuid ->
             val player = getPlayer(uuid)
             if (player != null) {
-                leaveWorld(player)
+                leaveWorld(player, deferred = true)
             } else {
                 sessions.remove(uuid)
                 plugin.pvpManager.leaveEvent(uuid)
             }
             plugin.messageManager.sendOrQueue(uuid, "<gray>Das Event <gold>${escape(event.name)}</gold> ist zu Ende.</gray>")
         }
+        // One custody transaction for the whole end-of-event batch instead
+        // of two inline transactions per player on the main thread.
+        plugin.store.eventInventoryStore.flushNow()
+        states.flushNow()
 
         getWorld(event.worldName)?.let { world ->
             evacuate(world)
@@ -599,16 +603,16 @@ class EventManager(private val plugin: Diawars) {
      * (teleport/portal guards) can convert an illegal exit into a legal one
      * instead of leaking event items into the main world.
      */
-    fun leaveWorld(player: Player) {
+    fun leaveWorld(player: Player, deferred: Boolean = false) {
         plugin.pvpManager.leaveEvent(player.uniqueId)
         val session = sessions.remove(player.uniqueId)
         if (session != null && session.mode != SessionMode.REVIEW) {
-            plugin.store.eventInventoryStore.saveInventory(session.eventId, player)
+            plugin.store.eventInventoryStore.saveInventory(session.eventId, player, deferred)
         }
         if (session != null && session.mode == SessionMode.PLAY) {
             player.activePotionEffects.toList().forEach { player.removePotionEffect(it.type) }
         }
-        if (!states.restoreState(player)) {
+        if (!states.restoreState(player, deferred = deferred)) {
             // No saved main-world state (wiped storage, desync): never carry the
             // live event inventory into the main world - clear it first.
             clearLiveInventory(player)
@@ -709,8 +713,9 @@ class EventManager(private val plugin: Diawars) {
         for ((uuid, session) in sessions) {
             if (session.mode == SessionMode.REVIEW) continue
             val player = getPlayer(uuid) ?: continue
-            plugin.store.eventInventoryStore.saveInventory(session.eventId, player)
+            plugin.store.eventInventoryStore.saveInventory(session.eventId, player, deferred = true)
         }
+        plugin.store.eventInventoryStore.flushNow()
     }
 
     fun applyTimeConfig(eventId: String) {

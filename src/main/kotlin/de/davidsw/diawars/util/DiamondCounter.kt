@@ -6,7 +6,11 @@ import org.bukkit.inventory.ItemStack
 
 object DiamondCounter {
     fun countForPlayer(player: Player): Int {
-        return player.inventory.contents.toList().sumOf { item -> if (item != null) countInItem(item) else 0 }
+        var total = 0
+        for (item in player.inventory.contents) {
+            if (item != null) total += countInItem(item)
+        }
+        return total
     }
 
     fun countInItem(item: ItemStack): Int = when (item.type) {

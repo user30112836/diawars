@@ -44,7 +44,7 @@ class PlayerStateStore(plugin: Diawars, fileName: String = "player_states.yml") 
 
     fun hasSavedState(playerId: UUID): Boolean = cache.containsKey(playerId)
 
-    fun saveState(player: Player) {
+    fun saveState(player: Player, deferred: Boolean = false) {
         val loc = player.location
         cache[player.uniqueId] = PlayerSavedState(
             inventory = player.inventory.storageContents.map { it?.clone() },
@@ -65,17 +65,19 @@ class PlayerStateStore(plugin: Diawars, fileName: String = "player_states.yml") 
         // call, so persist synchronously. An async write could still be in flight on
         // crash, resurrecting the snapshot and duplicating items on restore.
         dirty.touch(player.uniqueId)
-        flushNow()
+        if (!deferred) flushNow()
     }
 
     fun getState(playerId: UUID) = cache[playerId]
 
-    fun restoreState(player: Player, minimal: Boolean = false): Boolean {
+    fun restoreState(player: Player, minimal: Boolean = false, deferred: Boolean = false): Boolean {
         val state = cache.remove(player.uniqueId) ?: return false
         // Durable removal BEFORE granting items back: a crash after this point must
         // not find the snapshot on disk again (second restore = duplicated items).
+        // Deferred batch callers flush once for all players right after their
+        // loop — the window is the loop itself, not an async queue.
         dirty.touch(player.uniqueId)
-        flushNow()
+        if (!deferred) flushNow()
 
         if (!minimal) {
             player.inventory.clear()

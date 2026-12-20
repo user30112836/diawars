@@ -13,8 +13,13 @@ class LobbyManager(private val plugin: Diawars) {
     private val playersInLobby = mutableSetOf<UUID>()
     private val states get() = plugin.store.lobbyStateStore
 
-    val worldName: String
-        get() = plugin.config.getString("lobby.world", "lobby") ?: "lobby"
+    /** Cached lobby world name (refreshed on config reload). */
+    var worldName: String = plugin.config.getString("lobby.world", "lobby") ?: "lobby"
+        private set
+
+    fun refreshWorldName() {
+        worldName = plugin.config.getString("lobby.world", "lobby") ?: "lobby"
+    }
 
     fun isLobbyWorld(worldName: String): Boolean = worldName == this.worldName
 

@@ -61,8 +61,10 @@ enum class LeaderboardPeriodStatus {
 }
 
 /** Epoch second of the start of [date] in the server time zone. Day buckets are keyed by this. */
+private val SERVER_ZONE: ZoneId = ZoneId.systemDefault()
+
 fun leaderboardDayStart(date: LocalDate = LocalDate.now()): Long =
-    date.atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+    date.atStartOfDay(SERVER_ZONE).toEpochSecond()
 
 /**
  * Leaderboard persistence (schema v15): daily counters per player/category, the

@@ -38,6 +38,9 @@ class PlayerEventListener(private val plugin: Diawars): Listener {
         if (!plugin.teamManager.isPlayerInTeam(player.uniqueId)) {
             return
         }
+        if (from.blockX == to.blockX && from.blockY == to.blockY && from.blockZ == to.blockZ) {
+            return
+        }
 
         if (plugin.zoneManager.hasCrossedBoundary(from, to)) {
             if (!plugin.zoneManager.isInPlayerZone(player, event.to)) {

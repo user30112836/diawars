@@ -31,6 +31,8 @@ class DiamondLimitManager(private val plugin: Diawars) {
     data class DiamondData(
         val item: Item,
         val textDisplay: TextDisplay,
+        var lastPos: org.bukkit.Location? = null,
+        var lastSecond: Int = -1,
     )
 
     fun countDiamonds(player: Player): Int = DiamondCounter.countForPlayer(player)
@@ -173,9 +175,19 @@ class DiamondLimitManager(private val plugin: Diawars) {
                         return@forEach
                     }
 
+                    // Only move/retext the label when it actually changed:
+                    // teleporting + re-setting text every second per diamond
+                    // spammed entities packets for static items.
                     val itemLoc = item.location.clone().add(0.0, 0.6, 0.0)
-                    data.textDisplay.teleport(itemLoc)
-                    data.textDisplay.text(formatTimer(ticksLived))
+                    val secondsLeft = (6000 - ticksLived) / 20
+                    if (data.lastPos == null || data.lastPos!!.distanceSquared(itemLoc) > 1.0) {
+                        data.textDisplay.teleport(itemLoc)
+                        data.lastPos = itemLoc
+                    }
+                    if (secondsLeft != data.lastSecond) {
+                        data.lastSecond = secondsLeft
+                        data.textDisplay.text(formatTimer(ticksLived))
+                    }
                 }
                 toRemove.forEach { trackedDiamonds.remove(it) }
             }
@@ -212,12 +224,23 @@ class DiamondLimitManager(private val plugin: Diawars) {
     }
 
     fun trackExistingDiamonds() {
-        plugin.server.worlds.forEach { world ->
-            world.entities
-                .filterIsInstance<Item>()
-                .filter { it.itemStack.type == Material.DIAMOND }
-                .forEach { trackDiamond(it) }
-        }
+        // Spread the startup entity scan over ticks (one world per tick) so
+        // enable does not stall on a full entity sweep of every world.
+        val worlds = plugin.server.worlds.toList()
+        var index = 0
+        object : org.bukkit.scheduler.BukkitRunnable() {
+            override fun run() {
+                if (index >= worlds.size) {
+                    cancel()
+                    return
+                }
+                val world = worlds[index++]
+                world.entities
+                    .filterIsInstance<Item>()
+                    .filter { it.itemStack.type == Material.DIAMOND }
+                    .forEach { trackDiamond(it) }
+            }
+        }.runTaskTimer(plugin, 1L, 1L)
     }
 
     fun convertDiamondBlocks(item: Item) {
