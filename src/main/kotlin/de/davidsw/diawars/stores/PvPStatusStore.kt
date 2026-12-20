@@ -75,6 +75,8 @@ class PvPStatusStore(plugin: Diawars) : SqlStore(plugin, "pvp_status") {
             oldTimeRemaining = 0,
         )
         touch(playerId)
+        // Persist at once so a crash cannot resurrect the finished toggle.
+        flushNow()
         val statusText = if (status) "aktiviert" else "deaktiviert"
         Bukkit.getPlayer(playerId)?.sendMessage(mm("<green>Dein PvP-Status wurde <yellow>$statusText</yellow>!</green>"))
     }
@@ -88,6 +90,11 @@ class PvPStatusStore(plugin: Diawars) : SqlStore(plugin, "pvp_status") {
             oldTimeRemaining = 0,
         )
         touch(playerId)
+        // Persist the pending toggle (with its full remaining time) at once:
+        // a crash before the next periodic flush would otherwise read
+        // old_time = 0 after restart and apply the toggle instantly,
+        // bypassing the PvP safety delay.
+        flushNow()
     }
 
     fun removeToggle(playerId: UUID) {
@@ -137,9 +144,11 @@ class PvPStatusStore(plugin: Diawars) : SqlStore(plugin, "pvp_status") {
                 ops += SqlOp("DELETE FROM pvp_status WHERE player = ?", listOf(playerId))
                 continue
             }
-            // A running toggle is stored as remaining time so a crash/restart does
-            // not silently shorten (or restart) the countdown.
-            val oldTime = if (finalFlush && status.toggleActive) {
+            // A running toggle is stored as remaining time on EVERY flush so a
+            // crash/restart does not silently shorten (or restart) the countdown.
+            // (Previously only the final shutdown flush did this, so a crash
+            // overwrote/reset old_time to 0 and the toggle applied instantly.)
+            val oldTime = if (status.toggleActive) {
                 getRemainingTime(playerId).toInt()
             } else {
                 status.oldTimeRemaining

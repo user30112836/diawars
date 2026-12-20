@@ -125,18 +125,25 @@ abstract class SqlStore(protected val plugin: Diawars, protected val storeName: 
         return true
     }
 
-    /** Persists everything pending, off-thread. */
+    /** Persists everything pending, off-thread (no crash-survival guarantee). */
     fun saveImmediately() {
         dirty.set(false)
         write(isFinal = false)
     }
 
+    /**
+     * Persists everything pending inline on the calling thread, so the write
+     * has reached SQLite before this returns (custody transfers: inventories
+     * leaving a player, reward payouts, …). Must NOT go through the async
+     * queue — a hard kill between queueing and execution would lose already
+     * drained changes and duplicate the transfer on restart.
+     */
     fun flushNow(isFinal: Boolean = false) {
         dirty.set(false)
-        write(isFinal)
+        write(isFinal, inline = true)
     }
 
-    private fun write(isFinal: Boolean) {
+    private fun write(isFinal: Boolean, inline: Boolean = false) {
         val ops = mutableListOf<SqlOp>()
         finalFlush = isFinal
         try {
@@ -145,7 +152,7 @@ abstract class SqlStore(protected val plugin: Diawars, protected val storeName: 
             finalFlush = false
         }
         if (ops.isEmpty()) return
-        if (isFinal || !plugin.isEnabled) db.execute(ops) else db.submit(ops)
+        if (isFinal || inline || !plugin.isEnabled) db.execute(ops) else db.submit(ops)
     }
 
     /** Deletes and re-inserts every row of [storeName]'s admin read marks ("markRead" state). */

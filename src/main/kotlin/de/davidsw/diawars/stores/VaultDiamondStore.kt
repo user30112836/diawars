@@ -24,6 +24,10 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
         teamTotalsInitialized = false
         dirty.touch(vaultId)
         markDirty()
+        // The physical block is persisted by the world save independently of
+        // the periodic flush; persisting the count in the same breath keeps
+        // score/currency counts from desyncing permanently after a crash.
+        flushNow()
     }
 
     fun removeDiamonds(vaultId: String, amount: Int) {
@@ -31,6 +35,7 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
         teamTotalsInitialized = false
         dirty.touch(vaultId)
         markDirty()
+        flushNow()
     }
 
     fun getTeamTotal(team: Team): Int {
