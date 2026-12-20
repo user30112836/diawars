@@ -786,10 +786,21 @@ class EventManager(private val plugin: Diawars) {
         applyConfiguredEffects(player, plugin.store.eventConfigStore.getConfig(session.eventId))
     }
 
+    /**
+     * Stored amplifier clamped to the configurable cap, or null when the
+     * effect is not configurable at all. Guards effects that commands
+     * stored before the per-effect caps were enforced on every path.
+     */
+    private fun clampedAmplifier(type: org.bukkit.potion.PotionEffectType, amplifier: Int): Int? {
+        val maxLevel = plugin.menuGuiManager.eventEffectMaxLevel(PotionEffectParser.name(type)) ?: return null
+        return amplifier.coerceIn(0, maxLevel - 1)
+    }
+
     private fun applyConfiguredEffects(player: Player, config: EventConfig) {
         config.effects.forEach { effect ->
             val type = PotionEffectParser.parse(effect.type) ?: return@forEach
-            player.addPotionEffect(PotionEffect(type, PotionEffect.INFINITE_DURATION, effect.amplifier, true, false))
+            val amplifier = clampedAmplifier(type, effect.amplifier) ?: return@forEach
+            player.addPotionEffect(PotionEffect(type, PotionEffect.INFINITE_DURATION, amplifier, true, false))
         }
     }
 
@@ -877,7 +888,8 @@ class EventManager(private val plugin: Diawars) {
 
     private fun reconcileConfiguredEffects(player: Player, config: EventConfig) {
         val desired = config.effects.mapNotNull { effect ->
-            PotionEffectParser.parse(effect.type)?.let { it to effect.amplifier }
+            val type = PotionEffectParser.parse(effect.type) ?: return@mapNotNull null
+            clampedAmplifier(type, effect.amplifier)?.let { type to it }
         }.toMap()
         player.activePotionEffects.forEach { active ->
             val want = desired[active.type]

@@ -1646,6 +1646,15 @@ class MenuGuiManager(private val plugin: Diawars) {
     // Configurable event effects with their German label and the maximum
     // level the stepper may set (binary effects cap at 1; Resistance caps at
     // 4 so nobody becomes fully invincible).
+    /**
+     * Maximum level of a configurable event effect (same table the client
+     * steppers use), or null when the effect is not configurable at all.
+     * Shared with the /event config command path and EventManager's
+     * apply-time clamp so no path can exceed the menu caps.
+     */
+    fun eventEffectMaxLevel(typeName: String): Int? =
+        effectSpecs.firstOrNull { it.first == typeName }?.third
+
     private val effectSpecs = listOf(
         Triple("SPEED", "Schnelligkeit", 5),
         Triple("JUMP_BOOST", "Sprungkraft", 5),

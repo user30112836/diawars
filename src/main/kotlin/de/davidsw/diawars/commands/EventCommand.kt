@@ -270,13 +270,20 @@ class EventCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                     player.sendMessage(mm("<red>Verwendung: /event config effect add <effekt> [level]</red>"))
                     return
                 }
-                // Clamp to sane levels: unbounded input yields absurd amplifiers.
-                val amplifier = (args.getOrNull(4)?.toIntOrNull() ?: 1).coerceIn(1, 256) - 1
+                // Same caps as the client menu: only configurable effects,
+                // clamped to their per-effect maximum (no amplifier-255 abuse).
+                val typeName = PotionEffectParser.name(type)
+                val maxLevel = plugin.menuGuiManager.eventEffectMaxLevel(typeName)
+                if (maxLevel == null) {
+                    player.sendMessage(mm("<red>Dieser Effekt kann nicht konfiguriert werden. Nutze <yellow>/event config effect list</yellow> für die Liste.</red>"))
+                    return
+                }
+                val amplifier = (args.getOrNull(4)?.toIntOrNull() ?: 1).coerceIn(1, maxLevel) - 1
                 configStore.update(eventId) { config ->
                     val filtered = config.effects.filterNot { it.type == PotionEffectParser.name(type) }
-                    config.copy(effects = filtered + EventPotionEffect(PotionEffectParser.name(type), amplifier))
+                    config.copy(effects = filtered + EventPotionEffect(typeName, amplifier))
                 }
-                player.sendMessage(mm("<green>✓ Effekt <gold>${PotionEffectParser.name(type)} ${amplifier + 1}</gold> hinzugefügt!</green>"))
+                player.sendMessage(mm("<green>✓ Effekt <gold>$typeName ${amplifier + 1}</gold> hinzugefügt!</green>"))
             }
             "remove" -> {
                 val type = args.getOrNull(3)?.let { PotionEffectParser.parse(it) }
