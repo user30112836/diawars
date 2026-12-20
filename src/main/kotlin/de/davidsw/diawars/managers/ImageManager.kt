@@ -3,6 +3,7 @@ package de.davidsw.diawars.managers
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.listeners.MenuModListener
+import de.davidsw.diawars.util.ImageDimensions
 import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import com.google.gson.JsonObject
@@ -730,9 +731,10 @@ class ImageManager(private val plugin: Diawars) {
             return Result.Error("<red>Ungültige Bilddaten (Prüfsumme stimmt nicht, bitte erneut hochladen)!</red>")
         }
 
-        // Cheap dimension pre-check for PNGs (our clients always send PNG):
-        // IHDR width/height sit at fixed offsets, no decode needed.
-        pngDimensions(bytes)?.let { (w, h) ->
+        // Cheap dimension pre-check from the image header (PNG IHDR /
+        // JPEG SOF), no decode needed — a compressed bomb must be rejected
+        // before ImageIO allocates the decoded raster.
+        ImageDimensions.read(bytes)?.let { (w, h) ->
             if (w < 1 || h < 1 || w > MAX_IMAGE_DIMENSION || h > MAX_IMAGE_DIMENSION) {
                 return Result.Error("<red>Das Bild hat eine ungültige Größe (max. $MAX_IMAGE_DIMENSION×$MAX_IMAGE_DIMENSION Pixel)!</red>")
             }
@@ -793,18 +795,6 @@ class ImageManager(private val plugin: Diawars) {
             part.inputStream().use { it.copyTo(out) }
         }
         return out.toByteArray()
-    }
-
-    /** PNG IHDR dimensions without decoding, or null for non-PNG data. */
-    private fun pngDimensions(bytes: ByteArray): Pair<Int, Int>? {
-        if (bytes.size < 24) return null
-        val magic = byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10)
-        if (!bytes.copyOfRange(0, 8).contentEquals(magic)) return null
-        fun u32(off: Int): Int = ((bytes[off].toInt() and 0xFF) shl 24) or
-            ((bytes[off + 1].toInt() and 0xFF) shl 16) or
-            ((bytes[off + 2].toInt() and 0xFF) shl 8) or
-            (bytes[off + 3].toInt() and 0xFF)
-        return u32(16) to u32(20)
     }
 
     private fun sha256Hex(bytes: ByteArray): String {

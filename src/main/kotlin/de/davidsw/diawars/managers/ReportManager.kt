@@ -4,6 +4,7 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.listeners.ImageListener
 import de.davidsw.diawars.stores.ReportEntry
 import de.davidsw.diawars.stores.ReportSource
+import de.davidsw.diawars.util.ImageDimensions
 import de.davidsw.diawars.util.InventorySpace
 import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
@@ -110,7 +111,24 @@ class ReportManager(private val plugin: Diawars) {
 
     private fun tmpRoot(): File = File(reportsDir(), ".tmp")
 
-    private fun tmpDir(playerId: UUID, file: String): File = File(File(tmpRoot(), playerId.toString()), file)
+    /**
+     * Staging directory for one upload. The file name comes from the client,
+     * so the resolved path is containment-checked against the player's own
+     * staging folder — a crafted name must never escape it (deleting session
+     * files would otherwise delete whatever the name points at).
+     */
+    private fun tmpDir(playerId: UUID, file: String): File {
+        val base = File(tmpRoot(), playerId.toString()).canonicalFile
+        val dir = File(base, file).canonicalFile
+        require(dir.path == base.path || dir.path.startsWith(base.path + File.separator)) {
+            "screenshot staging path escapes its directory"
+        }
+        return dir
+    }
+
+    /** The only staging name a shot for [reportId] may use (ids are numeric). */
+    private fun expectedShotFile(reportId: String): String =
+        if (reportId.isNotEmpty() && reportId.all { it.isDigit() }) "report-$reportId" else ""
 
     private fun deleteSessionFiles(playerId: UUID, session: ShotSession) {
         try {
@@ -375,6 +393,10 @@ class ReportManager(private val plugin: Diawars) {
 
             entry.shot -> "An diesem Report hängt bereits ein Screenshot."
 
+            // The staging name is server-derived, never free client input:
+            // anything else (path separators, "..", other ids) is rejected.
+            file != expectedShotFile(reportId) -> "Ungültige Bilddaten!"
+
             bytes < 1 || bytes > ImageManager.MAX_UPLOAD_BYTES || total < 1 ||
                     total > ImageManager.MAX_NEGOTIATED_PARTS || total.toLong() != ImageManager.expectedParts(bytes) ->
                 "Ungültige Bildgröße (max. ${ImageManager.MAX_UPLOAD_BYTES / 1024 / 1024} MB)!"
@@ -482,6 +504,14 @@ class ReportManager(private val plugin: Diawars) {
         }
         if (session.hashExpected != null && !sha256Hex(bytes).equals(session.hashExpected, ignoreCase = true)) {
             return Result.Error("<red>Ungültige Screenshot-Daten (Prüfsumme stimmt nicht)!</red>")
+        }
+
+        // Header dimension pre-check BEFORE decoding: a small compressed file
+        // can claim huge dimensions and decoding it would exhaust the heap.
+        ImageDimensions.read(bytes)?.let { (w, h) ->
+            if (w < 1 || h < 1 || w > ImageManager.MAX_IMAGE_DIMENSION || h > ImageManager.MAX_IMAGE_DIMENSION) {
+                return Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>")
+            }
         }
 
         val decoded = try {
