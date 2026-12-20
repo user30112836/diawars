@@ -43,7 +43,7 @@ class MenuGuiManager(private val plugin: Diawars) {
     /** One-shot image-get success, carried by the next "image" section instead of chat. */
     private val pendingImageSuccesses = mutableMapOf<UUID, String>()
 
-    private data class GalleryEntry(val file: String, val label: String, val mapId: Int)
+    private data class GalleryEntry(val file: String, val label: String, var mapId: Int)
     private data class GalleryGroup(val label: String, val parts: MutableList<GalleryEntry>, val isGroup: Boolean)
 
     /** Split uploads are stored as "base (k)" — show them as one gallery row. */
@@ -1082,19 +1082,23 @@ class MenuGuiManager(private val plugin: Diawars) {
             val label = plugin.store.imageDisplayNameStore.displayName(player.uniqueId, file)
             val match = splitPartRegex.matchEntire(label)
             if (match == null) {
-                groups += GalleryGroup(label, mutableListOf(GalleryEntry(file, label, mapIdOf(file))), false)
+                // Map ids are resolved lazily below, only for the page that
+                // is actually sent (ensureMapId can decode + create a map).
+                groups += GalleryGroup(label, mutableListOf(GalleryEntry(file, label, -1)), false)
             } else {
                 val base = match.groupValues[1]
                 val group = byBase.getOrPut(base) {
                     GalleryGroup(base, mutableListOf(), true).also { groups += it }
                 }
-                group.parts += GalleryEntry(file, label, mapIdOf(file))
+                group.parts += GalleryEntry(file, label, -1)
             }
         }
         val totalPages = if (groups.isEmpty()) 1 else ((groups.size - 1) / pageSize) + 1
         val safePage = page.coerceIn(0, totalPages - 1)
         val items = JsonArray()
-        groups.drop(safePage * pageSize).take(pageSize).forEach { group ->
+        val pageGroups = groups.drop(safePage * pageSize).take(pageSize)
+        pageGroups.forEach { group -> group.parts.forEach { it.mapId = mapIdOf(it.file) } }
+        pageGroups.forEach { group ->
             if (group.isGroup) {
                 group.parts.sortBy { part ->
                     splitPartRegex.matchEntire(part.file)?.groupValues?.get(2)?.toIntOrNull() ?: Int.MAX_VALUE
@@ -1229,30 +1233,41 @@ class MenuGuiManager(private val plugin: Diawars) {
             })
             return
         }
-        try {
-            val bytes = thumb.readBytes()
-            val hash = "${thumb.length()}-${thumb.lastModified()}"
-            // ByteBufCodecs.STRING_UTF8 caps a single payload string at 32767
-            // chars — a base64 thumbnail can be much larger. Chunk it like the
-            // full-resolution image pipeline does.
-            val base64 = Base64.getEncoder().encodeToString(bytes)
-            val chunkChars = 8_000
-            val chunks = base64.chunked(chunkChars)
-            for ((index, chunk) in chunks.withIndex()) {
-                send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
-                    addProperty("file", file)
-                    addProperty("hash", hash)
-                    addProperty("index", index)
-                    addProperty("total", chunks.size)
-                    addProperty("chunk", chunk)
-                })
+        // Reading + Base64-encoding the thumbnail is file/CPU work: keep it
+        // off the main thread, then send the chunks from main.
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            val prepared = try {
+                val bytes = thumb.readBytes()
+                val hash = "${thumb.length()}-${thumb.lastModified()}"
+                // ByteBufCodecs.STRING_UTF8 caps a single payload string at 32767
+                // chars — a base64 thumbnail can be much larger. Chunk it like the
+                // full-resolution image pipeline does.
+                val base64 = Base64.getEncoder().encodeToString(bytes)
+                hash to base64.chunked(8_000)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not read preview for $file of ${player.name}: ${e.message}")
+                null
             }
-        } catch (e: Exception) {
-            plugin.logger.warning("Could not read preview for $file of ${player.name}: ${e.message}")
-            send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
-                addProperty("file", file)
-                addProperty("error", "unknown")
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                if (prepared == null) {
+                    send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                        addProperty("file", file)
+                        addProperty("error", "unknown")
+                    })
+                    return@Runnable
+                }
+                val (hash, chunks) = prepared
+                for ((index, chunk) in chunks.withIndex()) {
+                    send(player, MenuModListener.PREVIEW_DATA_CHANNEL, JsonObject().apply {
+                        addProperty("file", file)
+                        addProperty("hash", hash)
+                        addProperty("index", index)
+                        addProperty("total", chunks.size)
+                        addProperty("chunk", chunk)
+                    })
+                }
             })
+        })
         }
     }
 
