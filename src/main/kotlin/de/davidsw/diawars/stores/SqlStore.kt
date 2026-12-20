@@ -155,8 +155,13 @@ abstract class SqlStore(protected val plugin: Diawars, protected val storeName: 
         if (isFinal || inline || !plugin.isEnabled) db.execute(ops) else db.submit(ops)
     }
 
+    /** Last admin-reads snapshot actually written by this store instance. */
+    private var lastWrittenAdminReads: Map<UUID, Long>? = null
+
     /** Deletes and re-inserts every row of [storeName]'s admin read marks ("markRead" state). */
     protected fun writeAdminReads(ops: MutableList<SqlOp>, reads: Map<UUID, Long>) {
+        if (lastWrittenAdminReads == reads) return
+        lastWrittenAdminReads = reads.toMap()
         ops += SqlOp("DELETE FROM admin_reads WHERE store = ?", storeName)
         for ((admin, lastRead) in reads) {
             ops += SqlOp(

@@ -76,6 +76,10 @@ class ModRequestStore(plugin: Diawars) : SqlStore(plugin, "mod_requests") {
     }
 
     fun markRead(adminId: UUID) {
+        // Already caught up: rewriting every admin-read row on every list
+        // fetch (the old behavior) cost a full DELETE+INSERT transaction
+        // per poll for zero state change.
+        if (!hasUnread(adminId)) return
         adminReads[adminId] = System.currentTimeMillis() / 1000
         // Evict stalest read marks beyond the cap (admin action rate: negligible cost).
         while (adminReads.size > MAX_ADMIN_READS) {

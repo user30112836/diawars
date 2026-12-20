@@ -76,6 +76,7 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
     private val pendingLogins = ArrayDeque<PendingLogin>()
     private val pendingSegments = ArrayDeque<PendingSegment>()
     private val pendingSamples = ArrayDeque<PendingSample>()
+    private var drainedSincePrune = 0
 
     init {
         load()
@@ -467,6 +468,15 @@ class PlaytimeStore(plugin: Diawars) : SqlStore(plugin, "playtime") {
                 "INSERT INTO playtime_online_samples (sampled_at, online_count) VALUES (?, ?)",
                 listOf(sample.sampledAt, sample.onlineCount),
             )
+        }
+        // Retention: samples back the admin chart, whose window caps at 45
+        // days. Prune roughly daily (every ~1440 drained samples = 1 day at
+        // one sample/minute) so the table cannot grow without bound.
+        drainedSincePrune += drainedSamples.size
+        if (drainedSincePrune >= 1440) {
+            drainedSincePrune = 0
+            val cutoff = System.currentTimeMillis() - 45L * 24 * 60 * 60 * 1000
+            ops += SqlOp("DELETE FROM playtime_online_samples WHERE sampled_at < ?", listOf(cutoff))
         }
     }
 }

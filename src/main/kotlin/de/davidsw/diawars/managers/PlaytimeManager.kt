@@ -36,6 +36,10 @@ class PlaytimeManager(private val plugin: Diawars) {
     )
 
     private val active = ConcurrentHashMap<UUID, ActiveSession>()
+
+    /** Recently built stats dialogs (the store reads take the global DB lock). */
+    private val statsCache = ConcurrentHashMap<UUID, Pair<Long, JsonObject>>()
+    private val statsCacheTtlMillis = 10_000L
     private var sampleTaskId: Int = -1
 
     private val store get() = plugin.store.playtimeStore
@@ -332,6 +336,17 @@ class PlaytimeManager(private val plugin: Diawars) {
     }
 
     fun buildStatsJson(playerId: UUID, name: String): JsonObject {
+        val cached = statsCache[playerId]
+        if (cached != null && System.currentTimeMillis() - cached.first < statsCacheTtlMillis) {
+            // Deep copy: callers embed the object into their own JSON tree.
+            return com.google.gson.JsonParser.parseString(cached.second.toString()).asJsonObject
+        }
+        val built = buildStatsJsonUncached(playerId, name)
+        statsCache[playerId] = System.currentTimeMillis() to built
+        return com.google.gson.JsonParser.parseString(built.toString()).asJsonObject
+    }
+
+    private fun buildStatsJsonUncached(playerId: UUID, name: String): JsonObject {
         val now = System.currentTimeMillis()
         val totals = getLiveTotals(playerId, now)
         val modes = getLiveTotalsByMode(playerId, now)
@@ -394,14 +409,16 @@ class PlaytimeManager(private val plugin: Diawars) {
             if (activeSession != null) {
                 sessions.add(buildSessionJson(playerId, activeSession.loginAt, now, activeSession))
             }
-            for (login in store.getRecentLogins(playerId, 10)) {
+            val recentLogins = store.getRecentLogins(playerId, 10)
+            for (login in recentLogins) {
                 if (activeSession != null && login.startedAt == activeSession.loginAt) continue
                 sessions.add(buildSessionJson(playerId, login.startedAt, login.endedAt, null, login.durationMs))
             }
             add("sessions", sessions)
-            // Keep "recent" for older clients/mods that only read it.
+            // Keep "recent" for older clients/mods that only read it (same
+            // query result as above, no second DB round-trip).
             val recent = JsonArray()
-            for (login in store.getRecentLogins(playerId, 5)) {
+            for (login in recentLogins.take(5)) {
                 recent.add(JsonObject().apply {
                     addProperty("startedAt", login.startedAt)
                     addProperty("durationMs", login.durationMs)

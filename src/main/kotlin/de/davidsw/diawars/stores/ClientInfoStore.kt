@@ -85,6 +85,15 @@ class ClientInfoStore(
     init {
         migrateLegacyYaml("client_info.yml", "client_info") { yaml -> legacyRows(yaml) }
         load()
+        // Retention: client infos of players gone for over a year are stale
+        // whitelist/admin data; drop them once at startup (they re-report
+        // on their next join if they ever return).
+        try {
+            val cutoff = System.currentTimeMillis() / 1000 - 365L * 24 * 60 * 60
+            db.execute(listOf(SqlOp("DELETE FROM client_info WHERE reported_at < ?", listOf(cutoff))))
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not prune old client_info rows: ${e.message}")
+        }
     }
 
     fun hasReported(playerId: UUID): Boolean {
