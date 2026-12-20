@@ -4,6 +4,7 @@ import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.managers.Team
 import de.davidsw.diawars.stores.BorderDensity
 import de.davidsw.diawars.util.ColorParser
+import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import de.davidsw.diawars.util.ParticleParser
 import org.bukkit.command.Command
@@ -26,8 +27,8 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
 
         when (args[0].lowercase()) {
             "info" -> {
-                val teamA = Team.TEAM_A.displayName
-                val teamB = Team.TEAM_B.displayName
+                val teamA = escape(Team.TEAM_A.displayName)
+                val teamB = escape(Team.TEAM_B.displayName)
                 val lines = mutableListOf(
                     "<gold>=== TeamZones Info ===</gold>",
                     "<gray>Zonenteilung: X = 0</gray>",
@@ -43,7 +44,7 @@ class TeamZonesCommand(private val plugin: Diawars): CommandExecutor, TabComplet
                     if (team != null) {
                         val inOwnZone = plugin.zoneManager.isInOwnZone(sender)
 
-                        lines += "<gray>Dein Team: <gold>${team.displayName}</gold></gray>"
+                        lines += "<gray>Dein Team: <gold>${escape(team.displayName)}</gold></gray>"
                         lines += if (inOwnZone) {
                             "<gray>In eigener Zone: <green>Ja</green></gray>"
                         } else {

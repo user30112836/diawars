@@ -203,7 +203,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
 
         val limit = plugin.config.getInt("diamond-limit", 32)
 
-        val teamLabel = team.displayName
+        val teamLabel = de.davidsw.diawars.util.MiniMessageHelper.escape(team.displayName)
         val teamColor = teamColor(team)
 
         val playerColor = when {
@@ -212,7 +212,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
             else -> NamedTextColor.AQUA
         }
 
-        val opponentsLabel = opponents.displayName
+        val opponentsLabel = de.davidsw.diawars.util.MiniMessageHelper.escape(opponents.displayName)
         val opponentsColor = teamColor(opponents)
 
         val mm = miniMessage()

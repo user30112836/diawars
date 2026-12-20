@@ -1578,11 +1578,11 @@ class MenuGuiManager(private val plugin: Diawars) {
         val vaultDiamonds = diamonds.getVaultCount(vault.id)
         val statusText = if (claim != null) {
             val ownerName = PlayerNameCache.nameOf(claim.owner)
-            "<green>Beansprucht</green> <gray>von</gray> <yellow>$ownerName</yellow>"
+            "<green>Beansprucht</green> <gray>von</gray> <yellow>${escape(ownerName)}</yellow>"
         } else "<yellow>Frei</yellow>"
         val teamColor = when (vault.team) { Team.TEAM_A -> "green"; Team.TEAM_B -> "blue" }
         val name = claim?.let { vaultDisplayName(it, vault) } ?: vault.displayName
-        player.sendMessage(mm("<$teamColor>${escape(name)}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray> <gray>|</gray> <white>${vault.world} ${vaultLocation(vault)}</white>"))
+        player.sendMessage(mm("<$teamColor>${escape(name)}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray> <gray>|</gray> <white>${escape(vault.world)} ${escape(vaultLocation(vault))}</white>"))
     }
 
     private fun handleBorderAction(player: Player, action: String, doc: JsonObject) {

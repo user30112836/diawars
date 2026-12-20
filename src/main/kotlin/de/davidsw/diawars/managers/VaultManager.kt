@@ -192,7 +192,7 @@ class VaultManager(private val plugin: Diawars) {
 
         loadFromConfig()
 
-        return "OK Vault <white>$id</white> ($displayName) erstellt: ${player.world.name} X $minX..$maxX, Z $minZ..$maxZ, Boden auf Y $floorY aus Bedrock."
+        return "OK Vault <white>${de.davidsw.diawars.util.MiniMessageHelper.escape(id)}</white> (${de.davidsw.diawars.util.MiniMessageHelper.escape(displayName)}) erstellt: ${de.davidsw.diawars.util.MiniMessageHelper.escape(player.world.name)} X $minX..$maxX, Z $minZ..$maxZ, Boden auf Y $floorY aus Bedrock."
     }
 
     /** Trailing digits of an id/name ("team-a-vault-3" / "Vault A3" -> 3). */

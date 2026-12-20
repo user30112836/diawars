@@ -1,6 +1,7 @@
 package de.davidsw.diawars.managers
 
 import de.davidsw.diawars.Diawars
+import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import org.bukkit.entity.Player
 import net.kyori.adventure.text.format.NamedTextColor
@@ -18,7 +19,7 @@ class ScoresManager(private val plugin: Diawars) {
         }
 
         val team = plugin.teamManager.getPlayerTeam(sender.uniqueId) ?: return
-        val teamLabel = team.displayName
+        val teamLabel = escape(team.displayName)
         val teamColor = teamColor(team)
         val teamVaultDiamonds = plugin.store.vaultDiamondStore.getTeamTotal(team)
         val teamDiamonds = plugin.store.playerDiamondStore.getTotalTeamCount(team) + teamVaultDiamonds
@@ -26,7 +27,7 @@ class ScoresManager(private val plugin: Diawars) {
         val teamOfflineDiamonds = plugin.store.playerDiamondStore.getOfflineTeamCount(team)
 
         val opponents = team.opponent()
-        val opponentsLabel = opponents.displayName
+        val opponentsLabel = escape(opponents.displayName)
         val opponentsColor = teamColor(opponents)
         val opponentsVaultDiamonds = plugin.store.vaultDiamondStore.getTeamTotal(opponents)
         val opponentsDiamonds = plugin.store.playerDiamondStore.getTotalTeamCount(opponents) + opponentsVaultDiamonds

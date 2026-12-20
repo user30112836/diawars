@@ -992,7 +992,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
         val text = args.drop(1).joinToString(" ")
         // Same bracket style as the shared prefix helper, but tagged [Server].
-        val tagged = "<dark_gray>[<gold>Server</gold>]</dark_gray> $text"
+        val tagged = "<dark_gray>[<gold>Server</gold>]</dark_gray> ${escape(text)}"
         val targetArg = args[0]
 
         if (targetArg.equals("all", ignoreCase = true)) {
@@ -1285,7 +1285,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 Team.entries.forEach { team ->
                     val members = plugin.teamManager.getTeamMembers(team).size
                     val spawn = plugin.teamManager.getSpawnLocation(team)
-                    sender.sendMessage(mm("<yellow>${team.configKey}</yellow><gray>: ${team.displayName}, Spawn=${spawn?.world?.name ?: "?"} ${spawn?.blockX ?: 0}/${spawn?.blockY ?: 0}/${spawn?.blockZ ?: 0}, Mitglieder=$members</gray>"))
+                    sender.sendMessage(mm("<yellow>${team.configKey}</yellow><gray>: ${escape(team.displayName)}, Spawn=${escape(spawn?.world?.name ?: "?")} ${spawn?.blockX ?: 0}/${spawn?.blockY ?: 0}/${spawn?.blockZ ?: 0}, Mitglieder=$members</gray>"))
                 }
             }
             "name" -> {
@@ -1354,7 +1354,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         when (args[0].lowercase()) {
             "list" -> {
                 plugin.vaultManager.getAllVaults().forEach { v ->
-                    sender.sendMessage(mm("<yellow>${v.id}</yellow><gray>: ${v.displayName}, team=${v.team.configKey}, world=${v.world}, X ${v.minX}..${v.maxX}, Z ${v.minZ}..${v.maxZ}</gray>"))
+                    sender.sendMessage(mm("<yellow>${escape(v.id)}</yellow><gray>: ${escape(v.displayName)}, team=${v.team.configKey}, world=${escape(v.world)}, X ${v.minX}..${v.maxX}, Z ${v.minZ}..${v.maxZ}</gray>"))
                 }
             }
             "set" -> {

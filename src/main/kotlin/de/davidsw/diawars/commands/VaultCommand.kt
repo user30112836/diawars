@@ -66,12 +66,12 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         val existingClaim = claims.getClaim(vault.id)
         if (existingClaim != null) {
             val owner = getOfflinePlayer(existingClaim.owner).name ?: "Unbekannt"
-            player.sendMessage(mm("<red>Dieses Vault wurde bereits von <gold>$owner</gold> beansprucht!</red>"))
+            player.sendMessage(mm("<red>Dieses Vault wurde bereits von <gold>${escape(owner)}</gold> beansprucht!</red>"))
             return
         }
 
         claims.claim(vault.id, player.uniqueId)
-        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${vault.displayName}</gold> beansprucht!</green>"))
+        player.sendMessage(mm("<green>✓ Du hast das Vault <gold>${escape(vault.displayName)}</gold> beansprucht!</green>"))
     }
 
     private fun handleUnclaim(player: Player) {
@@ -83,7 +83,7 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         }
         val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
         claims.unclaim(claim.vaultId)
-        player.sendMessage(mm("<yellow>Du hast dein Vault <gold>$vaultName</gold> freigegeben.</yellow>"))
+        player.sendMessage(mm("<yellow>Du hast dein Vault <gold>${escape(vaultName)}</gold> freigegeben.</yellow>"))
     }
 
     private fun handleInvite(player: Player, args: Array<out String>) {
@@ -175,10 +175,10 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
         if (ownClaim != null) {
             val vaultName = plugin.vaultManager.getVaultById(ownClaim.vaultId)?.displayName ?: ownClaim.vaultId
             val vaultDiamonds = diamonds.getVaultCount(ownClaim.vaultId)
-            val invitedNames = ownClaim.invited.map { getOfflinePlayer(it).name ?: "Unbekannt" }
+            val invitedNames = ownClaim.invited.map { escape(getOfflinePlayer(it).name ?: "Unbekannt") }
 
             lines += ""
-            lines += "<white>Dein Vault: <gold>$vaultName</gold></white>"
+            lines += "<white>Dein Vault: <gold>${escape(vaultName)}</gold></white>"
             lines += "<gray>Diamanten im Vault: <aqua>$vaultDiamonds</aqua></gray>"
             lines += if (invitedNames.isEmpty()) {
                 "<gray>Eingeladen: <dark_gray>Niemand</dark_gray></gray>"
@@ -194,7 +194,7 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
                 val vaultName = plugin.vaultManager.getVaultById(claim.vaultId)?.displayName ?: claim.vaultId
                 val ownerName = getOfflinePlayer(claim.owner).name ?: "Unbekannt"
                 val vaultDiamonds = diamonds.getVaultCount(claim.vaultId)
-                lines += "<gray>- <gold>$vaultName</gold> <gray>(von <white>$ownerName</white>)</gray> <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray>"
+                lines += "<gray>- <gold>${escape(vaultName)}</gold> <gray>(von <white>${escape(ownerName)}</white>)</gray> <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray>"
             }
         }
 
@@ -221,12 +221,12 @@ class VaultCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
 
                 val statusText = if (claim != null) {
                     val ownerName = getOfflinePlayer(claim.owner).name ?: "Unbekannt"
-                    "<green>Beansprucht</green> <gray>von</gray> <white>$ownerName</white>"
+                    "<green>Beansprucht</green> <gray>von</gray> <white>${escape(ownerName)}</white>"
                 } else {
                     "<yellow>Frei</yellow>"
                 }
 
-                lines += "<$teamColor>${vault.displayName}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray>"
+                lines += "<$teamColor>${escape(vault.displayName)}</$teamColor> <gray>-</gray> $statusText <gray>|</gray> <aqua>$vaultDiamonds</aqua><gray> Diamanten</gray>"
             }
 
         player.sendMessage(mm(lines.joinToString("\n")))

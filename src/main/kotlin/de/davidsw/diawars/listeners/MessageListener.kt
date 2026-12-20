@@ -2,6 +2,7 @@ package de.davidsw.diawars.listeners
 
 import de.davidsw.diawars.Diawars
 import de.davidsw.diawars.managers.Team
+import de.davidsw.diawars.util.MiniMessageHelper.escape
 import de.davidsw.diawars.util.MiniMessageHelper.mm
 import io.papermc.paper.chat.ChatRenderer
 import io.papermc.paper.event.player.AsyncChatEvent
@@ -33,7 +34,7 @@ class MessageListener(private val plugin: Diawars): Listener {
                 Team.TEAM_A -> NamedTextColor.GREEN
                 Team.TEAM_B -> NamedTextColor.BLUE
             }
-            mm("<$teamColor>[${team.displayName}]</$teamColor> <$playerColor>${player.name}</$playerColor>")
+            mm("<$teamColor>[${escape(team.displayName)}]</$teamColor> <$playerColor>${escape(player.name)}</$playerColor>")
         } else {
             mm("<$playerColor>${player.name}</$playerColor>")
         }
