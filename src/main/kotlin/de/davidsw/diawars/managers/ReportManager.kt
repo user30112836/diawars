@@ -444,6 +444,7 @@ class ReportManager(private val plugin: Diawars) {
             return Result.Error("<red>Ungültige Screenshot-Daten (Teil zu groß)!</red>")
         }
         val playerId = player.uniqueId
+        var completedSession: ShotSession? = null
         synchronized(sessionLock) {
             purgeExpiredLocked()
             val session = sessions[playerId]
@@ -476,61 +477,60 @@ class ReportManager(private val plugin: Diawars) {
 
             if (session.received.size < session.total) return null
             sessions.remove(playerId)
-            return finishShot(player, session)
+            completedSession = session
+            null
         }
+        completedSession?.let { scheduleFinish(player, it) }
+        return null
     }
 
-    /** Assembles the staged parts and stores the screenshot. Deletes staging files. */
-    private fun finishShot(player: Player, session: ShotSession): Result {
-        val entry = store.get(session.reportId)
-        if (entry == null || entry.reporter != player.uniqueId || entry.resolved || entry.shot) {
-            deleteSessionFiles(player.uniqueId, session)
+    /** Outcome of the async screenshot preparation. */
+    private class AsyncFinish(val png: ByteArray?, val error: Result.Error?)
+
+    /**
+     * Finishes a completed screenshot off the main thread (assemble/hash/
+     * decode/encode), then hops back to save it and answer. Validity checks
+     * against the main-thread store cache run on the main thread both times.
+     */
+    private fun scheduleFinish(player: Player, session: ShotSession) {
+        val playerId = player.uniqueId
+        if (!isStillAttachable(playerId, session)) {
+            plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                deleteSessionFiles(playerId, session)
+            })
+            deliverResult(playerId, Result.Error("<red>Der Report ist nicht mehr offen (Screenshot verworfen).</red>"))
+            return
+        }
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            val finish = try {
+                finishShotAsync(playerId, session)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not finish screenshot for ${player.name}: ${e.message}")
+                AsyncFinish(null, Result.Error("<red>Der Screenshot konnte nicht gespeichert werden!</red>"))
+            }
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                if (finish.error != null) {
+                    deliverResult(playerId, finish.error)
+                    return@Runnable
+                }
+                deliverResult(playerId, saveShot(playerId, session, finish.png!!))
+            })
+        })
+    }
+
+    private fun isStillAttachable(playerId: UUID, session: ShotSession): Boolean {
+        val entry = store.get(session.reportId) ?: return false
+        return entry.reporter == playerId && !entry.resolved && !entry.shot
+    }
+
+    /** Main-thread save after the async preparation produced a validated PNG. */
+    private fun saveShot(playerId: UUID, session: ShotSession, png: ByteArray): Result {
+        if (!isStillAttachable(playerId, session)) {
             return Result.Error("<red>Der Report ist nicht mehr offen (Screenshot verworfen).</red>")
         }
-
-        val bytes = try {
-            assembleParts(player.uniqueId, session)
-        } catch (e: Exception) {
-            plugin.logger.warning("Could not assemble screenshot for ${player.name}: ${e.message}")
-            deleteSessionFiles(player.uniqueId, session)
-            return Result.Error("<red>Ungültige Screenshot-Daten (Teile unvollständig)!</red>")
-        }
-        deleteSessionFiles(player.uniqueId, session)
-        if (bytes.isEmpty() || bytes.size > ImageManager.MAX_UPLOAD_BYTES) {
-            return Result.Error("<red>Der Screenshot ist zu groß oder leer!</red>")
-        }
-        if (bytes.size.toLong() != session.bytesExpected) {
-            return Result.Error("<red>Ungültige Screenshot-Daten (Größe weicht vom Angebot ab)!</red>")
-        }
-        if (session.hashExpected != null && !sha256Hex(bytes).equals(session.hashExpected, ignoreCase = true)) {
-            return Result.Error("<red>Ungültige Screenshot-Daten (Prüfsumme stimmt nicht)!</red>")
-        }
-
-        // Header dimension pre-check BEFORE decoding: a small compressed file
-        // can claim huge dimensions and decoding it would exhaust the heap.
-        ImageDimensions.read(bytes)?.let { (w, h) ->
-            if (w < 1 || h < 1 || w > ImageManager.MAX_IMAGE_DIMENSION || h > ImageManager.MAX_IMAGE_DIMENSION) {
-                return Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>")
-            }
-        }
-
-        val decoded = try {
-            ByteArrayInputStream(bytes).use { ImageIO.read(it) }
-        } catch (_: Exception) {
-            null
-        } ?: return Result.Error("<red>Der Screenshot ist kein gültiges Bild (PNG erwartet)!</red>")
-        if (decoded.width < 1 || decoded.height < 1 ||
-            decoded.width > ImageManager.MAX_IMAGE_DIMENSION || decoded.height > ImageManager.MAX_IMAGE_DIMENSION
-        ) {
-            return Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>")
-        }
-
+        val entry = store.get(session.reportId) ?: return Result.Error("<red>Der Report ist nicht mehr offen (Screenshot verworfen).</red>")
         return try {
-            // Re-encode so only a validated PNG reaches the database, exactly like
-            // the old ImageIO.write(file) did.
-            val png = java.io.ByteArrayOutputStream()
-            ImageIO.write(decoded, "png", png)
-            shotStore.save(entry.id, png.toByteArray())
+            shotStore.save(entry.id, png)
             if (!store.setShot(entry.id)) {
                 shotStore.delete(entry.id)
                 return Result.Error("<red>An diesem Report hängt bereits ein Screenshot.</red>")
@@ -539,6 +539,65 @@ class ReportManager(private val plugin: Diawars) {
         } catch (e: Exception) {
             plugin.logger.warning("Could not save screenshot for report ${entry.id}: ${e.message}")
             Result.Error("<red>Der Screenshot konnte nicht gespeichert werden!</red>")
+        }
+    }
+
+    private fun deliverResult(playerId: UUID, result: Result) {
+        val online = plugin.server.getPlayer(playerId) ?: return
+        val message = when (result) {
+            is Result.Success -> result.message
+            is Result.Error -> result.message
+        }
+        online.sendMessage(mm(message))
+    }
+
+    /** Async part of [scheduleFinish]: assemble/validate/re-encode, no store access. */
+    private fun finishShotAsync(playerId: UUID, session: ShotSession): AsyncFinish {
+        val bytes = try {
+            assembleParts(playerId, session)
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not assemble screenshot: ${e.message}")
+            deleteSessionFiles(playerId, session)
+            return AsyncFinish(null, Result.Error("<red>Ungültige Screenshot-Daten (Teile unvollständig)!</red>"))
+        }
+        deleteSessionFiles(playerId, session)
+        if (bytes.isEmpty() || bytes.size > ImageManager.MAX_UPLOAD_BYTES) {
+            return AsyncFinish(null, Result.Error("<red>Der Screenshot ist zu groß oder leer!</red>"))
+        }
+        if (bytes.size.toLong() != session.bytesExpected) {
+            return AsyncFinish(null, Result.Error("<red>Ungültige Screenshot-Daten (Größe weicht vom Angebot ab)!</red>"))
+        }
+        if (session.hashExpected != null && !sha256Hex(bytes).equals(session.hashExpected, ignoreCase = true)) {
+            return AsyncFinish(null, Result.Error("<red>Ungültige Screenshot-Daten (Prüfsumme stimmt nicht)!</red>"))
+        }
+
+        // Header dimension pre-check BEFORE decoding: a small compressed file
+        // can claim huge dimensions and decoding it would exhaust the heap.
+        ImageDimensions.read(bytes)?.let { (w, h) ->
+            if (w < 1 || h < 1 || w > ImageManager.MAX_IMAGE_DIMENSION || h > ImageManager.MAX_IMAGE_DIMENSION) {
+                return AsyncFinish(null, Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>"))
+            }
+        }
+
+        val decoded = try {
+            ByteArrayInputStream(bytes).use { ImageIO.read(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return AsyncFinish(null, Result.Error("<red>Der Screenshot ist kein gültiges Bild (PNG erwartet)!</red>"))
+        if (decoded.width < 1 || decoded.height < 1 ||
+            decoded.width > ImageManager.MAX_IMAGE_DIMENSION || decoded.height > ImageManager.MAX_IMAGE_DIMENSION
+        ) {
+            return AsyncFinish(null, Result.Error("<red>Der Screenshot hat eine ungültige Größe!</red>"))
+        }
+
+        return try {
+            // Re-encode so only a validated PNG reaches the database.
+            val png = java.io.ByteArrayOutputStream()
+            ImageIO.write(decoded, "png", png)
+            AsyncFinish(png.toByteArray(), null)
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not encode screenshot: ${e.message}")
+            AsyncFinish(null, Result.Error("<red>Der Screenshot konnte nicht gespeichert werden!</red>"))
         }
     }
 

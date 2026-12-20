@@ -59,6 +59,9 @@ class ImageManager(private val plugin: Diawars) {
         /** Download chunks per player per tick (large images need throughput). */
         const val DOWNLOAD_CHUNKS_PER_TICK = 32
 
+        /** Max chunks queued per player across all pending downloads. */
+        const val MAX_QUEUED_DOWNLOAD_CHUNKS = 8192
+
         /**
          * Pseudo owner the admin mod's report screenshot pulls use (file
          * {@code "<reportId>.png"}); the admin mod caches those like any other
@@ -222,11 +225,17 @@ class ImageManager(private val plugin: Diawars) {
         }
         val full = loadFullImage(owner, file) ?: return null
         val resized = ensure128(full)
-        try {
-            thumb.parentFile.mkdirs()
-            ImageIO.write(resized, "png", thumb)
-        } catch (e: Exception) {
-            plugin.logger.warning("Could not write thumbnail for $file of $owner: ${e.message}")
+        // Map rendering may run off the main thread: never write the
+        // thumbnail file from there (concurrent writers would corrupt it).
+        // The resized image is returned either way; main-thread callers
+        // still populate the thumbnail cache.
+        if (org.bukkit.Bukkit.isPrimaryThread()) {
+            try {
+                thumb.parentFile.mkdirs()
+                ImageIO.write(resized, "png", thumb)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not write thumbnail for $file of $owner: ${e.message}")
+            }
         }
         return resized
     }
@@ -261,6 +270,13 @@ class ImageManager(private val plugin: Diawars) {
         val key = "$owner/$file"
         synchronized(hashCacheLock) { hashCache[key]?.let { return it } }
         val bytes = fullImageBytes(owner, file) ?: return null
+        return hashForBytes(owner, file, bytes)
+    }
+
+    /** Hash of already-read [bytes] (avoids re-reading the file just to hash it). */
+    private fun hashForBytes(owner: UUID, file: String, bytes: ByteArray): String {
+        val key = "$owner/$file"
+        synchronized(hashCacheLock) { hashCache[key]?.let { return it } }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         val hex = digest.joinToString("") { "%02x".format(it) }
         synchronized(hashCacheLock) {
@@ -691,6 +707,8 @@ class ImageManager(private val plugin: Diawars) {
         }
 
         val playerId = player.uniqueId
+        var completed = false
+        var completedSession: UploadSession? = null
         synchronized(sessionLock) {
             purgeExpiredLocked()
             var session = sessions[playerId]
@@ -733,34 +751,98 @@ class ImageManager(private val plugin: Diawars) {
 
             if (session.received.size < session.total) return null
             sessions.remove(playerId)
-            return finishUpload(player, file, session)
+            completedSession = session
+            completed = true
+            null
         }
+        if (completed && completedSession != null) {
+            // Finishing (assemble/hash/decode/encode/write) runs async; the
+            // session lock is already released and the tick no longer stalls
+            // behind a multi-MB decode.
+            scheduleFinish(player, file, completedSession!!)
+        }
+        return null
     }
 
-    /** Assembles the staged parts and stores the image. Deletes staging files. */
-    private fun finishUpload(player: Player, file: String, session: UploadSession): Result {
-        // Limit check at completion time (images may have been added meanwhile).
-        val count = getImageCount(player.uniqueId)
-        val limit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
+    /**
+     * Finishes a completed upload off the main thread: assembly, hashing,
+     * decoding and PNG writing are pure file/image work, so they run in the
+     * async scheduler pool. Only cache bookkeeping and the result message
+     * hop back to the main thread.
+     */
+    private fun scheduleFinish(player: Player, file: String, session: UploadSession) {
+        val playerId = player.uniqueId
+        // Limit/existence pre-checks read main-thread caches: do them here.
+        val count = getImageCount(playerId)
+        val limit = plugin.store.imageLimitStore.getLimit(playerId)
         if (count >= limit) {
-            deleteSessionFiles(player.uniqueId, session)
-            return Result.Error("<red>Dein Bildlimit ist erreicht! Bitte einen Admin um eine Erhöhung.</red>")
+            deleteSessionFilesAsync(playerId, session)
+            deliverResult(playerId, Result.Error("<red>Dein Bildlimit ist erreicht! Bitte einen Admin um eine Erhöhung.</red>"))
+            return
         }
-        if (hasImage(player.uniqueId, file)) {
-            deleteSessionFiles(player.uniqueId, session)
-            return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen!</red>")
+        if (hasImage(playerId, file)) {
+            deleteSessionFilesAsync(playerId, session)
+            deliverResult(playerId, Result.Error("<red>Du hast bereits ein Bild mit diesem Namen!</red>"))
+            return
         }
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            val error: Result.Error? = try {
+                finishUploadAsync(playerId, file, session)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not finish image upload $file for ${player.name}: ${e.message}")
+                Result.Error("<red>Das Bild konnte nicht gespeichert werden!</red>")
+            }
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                if (error != null) {
+                    deliverResult(playerId, error)
+                    return@Runnable
+                }
+                dropHash(playerId, file)
+                synchronized(imageListLock) {
+                    val cached = imageListCache.getOrPut(playerId) { mutableListOf() }
+                    if (!cached.any { it.equals(file, ignoreCase = true) }) {
+                        cached.add(file)
+                        cached.sortWith(String.CASE_INSENSITIVE_ORDER)
+                    }
+                }
+                val newCount = getImageCount(playerId)
+                val newLimit = plugin.store.imageLimitStore.getLimit(playerId)
+                val safeFile = escape(file)
+                deliverResult(
+                    playerId,
+                    Result.Success("<green>✓ Bild <gold>$safeFile</gold> hochgeladen! ($newCount/$newLimit) Nutze <yellow>/image get $safeFile</yellow> oder das Bilder-Menü.</green>"),
+                )
+            })
+        })
+    }
 
+    private fun deliverResult(playerId: UUID, result: Result) {
+        val online = plugin.server.getPlayer(playerId) ?: return
+        val message = when (result) {
+            is Result.Success -> result.message
+            is Result.Error -> result.message
+        }
+        online.sendMessage(mm(message))
+    }
+
+    private fun deleteSessionFilesAsync(playerId: UUID, session: UploadSession) {
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            deleteSessionFiles(playerId, session)
+        })
+    }
+
+    /** Async part of [scheduleFinish]: returns null on success, the error otherwise. */
+    private fun finishUploadAsync(playerId: UUID, file: String, session: UploadSession): Result.Error? {
         val negotiated = session.bytesExpected >= 0
         val cap = if (negotiated) MAX_UPLOAD_BYTES else MAX_IMAGE_BYTES.toLong()
         val bytes = try {
-            assembleParts(player.uniqueId, session)
+            assembleParts(playerId, session)
         } catch (e: Exception) {
-            plugin.logger.warning("Could not assemble image $file for ${player.name}: ${e.message}")
-            deleteSessionFiles(player.uniqueId, session)
+            plugin.logger.warning("Could not assemble image $file: ${e.message}")
+            deleteSessionFiles(playerId, session)
             return Result.Error("<red>Ungültige Bilddaten (Teile unvollständig)!</red>")
         }
-        deleteSessionFiles(player.uniqueId, session)
+        deleteSessionFiles(playerId, session)
         if (bytes.isEmpty() || bytes.size > cap) {
             val capMb = cap / 1024 / 1024
             return Result.Error("<red>Das Bild ist zu groß oder leer (max. $capMb MB)!</red>")
@@ -794,34 +876,20 @@ class ImageManager(private val plugin: Diawars) {
         }
 
         return try {
-            val dir = playerDir(player.uniqueId)
+            val dir = playerDir(playerId)
             dir.mkdirs()
-            val target = imageFile(player.uniqueId, file)
-            // Re-check after decode (TOCTOU-safe enough for this use case).
+            val target = imageFile(playerId, file)
             if (target.exists()) {
                 return Result.Error("<red>Du hast bereits ein Bild mit diesem Namen!</red>")
             }
-            // Full resolution is stored as-is; the 128x128 map thumbnail is
-            // derived so vanilla maps (and Bedrock via Geyser) keep working.
-            // Modded Java clients fetch the full image on demand.
+            // Full resolution is stored as-is; the 128x128 map thumbnail is derived.
             ImageIO.write(decoded, "png", target)
             val thumbDir = File(dir, "thumbs")
             thumbDir.mkdirs()
             ImageIO.write(ensure128(decoded), "png", File(thumbDir, "$file.png"))
-            dropHash(player.uniqueId, file)
-            synchronized(imageListLock) {
-                val cached = imageListCache.getOrPut(player.uniqueId) { mutableListOf() }
-                if (!cached.any { it.equals(file, ignoreCase = true) }) {
-                    cached.add(file)
-                    cached.sortWith(String.CASE_INSENSITIVE_ORDER)
-                }
-            }
-            val newCount = getImageCount(player.uniqueId)
-            val newLimit = plugin.store.imageLimitStore.getLimit(player.uniqueId)
-            val safeFile = escape(file)
-            Result.Success("<green>✓ Bild <gold>$safeFile</gold> hochgeladen! ($newCount/$newLimit) Nutze <yellow>/image get $safeFile</yellow> oder das Bilder-Menü.</green>")
+            null
         } catch (e: Exception) {
-            plugin.logger.warning("Could not save image $file for ${player.name}: ${e.message}")
+            plugin.logger.warning("Could not save image $file: ${e.message}")
             Result.Error("<red>Das Bild konnte nicht gespeichert werden!</red>")
         }
     }
@@ -1032,9 +1100,9 @@ class ImageManager(private val plugin: Diawars) {
                 dropped++
                 continue
             }
-            // Warm the thumbnail on the main thread (also migrates images
-            // stored before thumbnails existed) so renderers never write files.
-            loadImage(ref.owner, ref.file)
+            // No thumbnail warming here: decoding every map's image at
+            // startup stalls enable. The renderer loads lazily on first
+            // view (and main-thread renders still populate the thumbnail).
             view.renderers.clear()
             view.addRenderer(ImageMapRenderer(plugin, ref.owner, ref.file))
             restored++
@@ -1232,24 +1300,20 @@ class ImageManager(private val plugin: Diawars) {
      * chunked {@code diawars:*_data} alike).
      */
     private fun fullDownload(player: Player, owner: UUID, file: String, knownHash: String?, mapId: Int?, outChannel: String) {
-        if (isBanned(owner)) {
-            // Maps of a banned player show the placeholder; hand out no
-            // full-resolution copy (also purges the client's cached one).
-            sendDownloadJson(player, errorJson(mapId, owner.toString(), file, "unknown"), outChannel)
-            return
-        }
-
-        val bytes = fullImageBytes(owner, file)
-        if (bytes == null) {
-            if (mapId != null) plugin.store.imageMapStore.removeMap(mapId)
-            sendDownloadJson(player, errorJson(mapId, owner.toString(), file, "unknown"), outChannel)
-            return
-        }
-        val hash = fullImageHash(owner, file) ?: run {
-            sendDownloadJson(player, errorJson(mapId, owner.toString(), file, "unknown"), outChannel)
-            return
-        }
-        enqueueDownload(player, mapId, owner.toString(), file, knownHash, outChannel, bytes, hash)
+        val playerId = player.uniqueId
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            val bytes = fullImageBytes(owner, file)
+            if (bytes == null) {
+                plugin.server.scheduler.runTask(plugin, Runnable {
+                    if (mapId != null) plugin.store.imageMapStore.removeMap(mapId)
+                    val online = plugin.server.getPlayer(playerId) ?: return@Runnable
+                    sendDownloadJson(online, errorJson(mapId, owner.toString(), file, "unknown"), outChannel)
+                })
+                return@Runnable
+            }
+            val hash = hashForBytes(owner, file, bytes)
+            enqueueDownload(player, mapId, owner.toString(), file, knownHash, outChannel, bytes, hash)
+        })
     }
 
     /**
@@ -1271,22 +1335,41 @@ class ImageManager(private val plugin: Diawars) {
             sendDownloadJson(player, unchangedJson(mapId, owner, file, hash), outChannel)
             return
         }
-
-        val base64 = Base64.getEncoder().encodeToString(bytes)
-        val total = (base64.length + MAX_CHUNK_CHARS - 1) / MAX_CHUNK_CHARS
-        if (total > MAX_NEGOTIATED_PARTS) {
-            plugin.logger.warning("Image $file of $owner exceeds download chunk budget ($total parts).")
-            sendDownloadJson(player, errorJson(mapId, owner, file, "too-big"), outChannel)
-            return
-        }
-        val chunks = (0 until total).map { i ->
-            base64.substring(i * MAX_CHUNK_CHARS, minOf(base64.length, (i + 1) * MAX_CHUNK_CHARS))
-        }
-        synchronized(downloadQueues) {
-            downloadQueues.getOrPut(player.uniqueId) { ArrayDeque() }
-                .add(Download(mapId, owner, file, hash, chunks, outChannel))
-        }
-        startDownloadPump()
+        val playerId = player.uniqueId
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+            val base64 = Base64.getEncoder().encodeToString(bytes)
+            val total = (base64.length + MAX_CHUNK_CHARS - 1) / MAX_CHUNK_CHARS
+            if (total > MAX_NEGOTIATED_PARTS) {
+                plugin.logger.warning("Image $file of $owner exceeds download chunk budget ($total parts).")
+                plugin.server.scheduler.runTask(plugin, Runnable {
+                    val online = plugin.server.getPlayer(playerId) ?: return@Runnable
+                    sendDownloadJson(online, errorJson(mapId, owner, file, "too-big"), outChannel)
+                })
+                return@Runnable
+            }
+            val chunks = (0 until total).map { idx ->
+                base64.substring(idx * MAX_CHUNK_CHARS, minOf(base64.length, (idx + 1) * MAX_CHUNK_CHARS))
+            }
+            plugin.server.scheduler.runTask(plugin, Runnable {
+                val online = plugin.server.getPlayer(playerId) ?: return@Runnable
+                var accepted = false
+                synchronized(downloadQueues) {
+                    val queued = downloadQueues[playerId]?.sumOf { it.chunks.size - it.next } ?: 0
+                    if (queued + chunks.size <= MAX_QUEUED_DOWNLOAD_CHUNKS) {
+                        downloadQueues.getOrPut(playerId) { ArrayDeque() }
+                            .add(Download(mapId, owner, file, hash, chunks, outChannel))
+                        accepted = true
+                    }
+                }
+                if (accepted) {
+                    startDownloadPump()
+                } else {
+                    // Bound total queued work per player so repeated requests
+                    // cannot accumulate unbounded Base64 copies in memory.
+                    sendDownloadJson(online, errorJson(mapId, owner, file, "queue-full"), outChannel)
+                }
+            })
+        })
     }
 
     /**
