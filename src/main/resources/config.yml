@@ -6,6 +6,7 @@
 
 lobby:
   world: "lobby"
+  manual-locked: false
   spawn-point:
     x: 0
     y: 0

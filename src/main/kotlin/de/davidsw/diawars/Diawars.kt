@@ -403,6 +403,8 @@ class Diawars : JavaPlugin() {
 
     fun reloadPluginConfigs() {
         reloadConfig()
+        // Re-read the persisted manual lobby lock (field is cached in LobbyManager).
+        lobbyManager.manualLocked = config.getBoolean("lobby.manual-locked", false)
         leaderboardManager.loadConfig()
         teamManager.loadTeamsFromConfig()
         vaultManager.loadFromConfig()

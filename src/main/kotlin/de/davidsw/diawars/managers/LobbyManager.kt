@@ -20,8 +20,18 @@ class LobbyManager(private val plugin: Diawars) {
 
     fun isInLobby(playerId: UUID): Boolean = playerId in playersInLobby
 
-    /** Manual admin lock (`/admin lobby lock`), independent of a running countdown. */
-    var manualLocked = false
+    /**
+     * Manual admin lock (`/admin lobby lock`), independent of a running
+     * countdown. Persisted in config.yml (`lobby.manual-locked`) so a
+     * restart does not silently release a locked lobby; every assignment
+     * through the admin commands writes it back.
+     */
+    var manualLocked: Boolean = plugin.config.getBoolean("lobby.manual-locked", false)
+        set(value) {
+            field = value
+            plugin.config.set("lobby.manual-locked", value)
+            plugin.saveConfig()
+        }
 
     /**
      * Effective lobby lock: true while manually locked by an admin OR while a
