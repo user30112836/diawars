@@ -154,29 +154,24 @@ class DiamondLimitManager(private val plugin: Diawars) {
             override fun run() {
                 // Read once per run, not once per tracked item below.
                 refreshTimerThresholds()
-                val despawnTime = plugin.config.getInt("dia-timer.despawn-time", 6000)
                 val toRemove = mutableListOf<UUID>()
 
                 trackedDiamonds.forEach { (uuid, data) ->
                     val item = data.item
 
                     if (!item.isValid || item.isDead) {
+                        // Silent cleanup only: pickups/merges/unloads end up
+                        // here too, and true despawns are already logged by
+                        // the EntityRemoveEvent(DESPAWN) handler in
+                        // DiamondLimitListener — vanilla removes the item at
+                        // Age >= 6000, before this task could ever observe
+                        // an expired timer with dia-timer.despawn-time > 6000.
                         data.textDisplay.remove()
                         toRemove.add(uuid)
                         return@forEach
                     }
 
                     val ticksLived = getTicksLived(item)
-                    val ticksLeft = despawnTime - ticksLived
-
-                    if (ticksLeft <= 0) {
-                        plugin.diamondLogManager.log(
-                            DiamondAction.DESPAWN, item.itemStack.type, item.itemStack.amount, location = item.location
-                        )
-                        data.textDisplay.remove()
-                        toRemove.add(uuid)
-                        return@forEach
-                    }
 
                     // Only move/retext the label when it actually changed:
                     // teleporting + re-setting text every second per diamond

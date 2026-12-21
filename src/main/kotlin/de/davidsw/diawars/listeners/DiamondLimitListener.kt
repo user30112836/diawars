@@ -9,6 +9,7 @@ import org.bukkit.entity.Item
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.entity.EntityRemoveEvent
 import org.bukkit.event.entity.ItemMergeEvent
 import org.bukkit.event.entity.ItemSpawnEvent
 import org.bukkit.event.entity.PlayerDeathEvent
@@ -51,6 +52,22 @@ class DiamondLimitListener(private val plugin: Diawars): Listener {
                 plugin.diamondLimitManager.convertDiamondBlocks(event.entity)
             })
         }
+    }
+
+    @EventHandler
+    fun onEntityRemove(event: EntityRemoveEvent) {
+        // Vanilla removes age-expired items (Age >= 6000) before the 1s
+        // tracking task can observe an expired timer, so despawns must be
+        // logged here. Paper fires DESPAWN specifically for the item
+        // lifespan expiry, distinct from PICKUP/MERGE/UNLOAD removals.
+        if (event.cause != EntityRemoveEvent.Cause.DESPAWN) return
+        val item = event.entity as? Item ?: return
+        if (item.uniqueId !in plugin.diamondLimitManager.trackedDiamonds) return
+        val stack = item.itemStack
+        plugin.diamondLogManager.log(
+            DiamondAction.DESPAWN, stack.type, stack.amount, location = item.location
+        )
+        plugin.diamondLimitManager.removeTracking(item)
     }
 
     @EventHandler
