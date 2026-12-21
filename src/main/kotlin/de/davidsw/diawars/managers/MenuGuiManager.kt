@@ -1737,6 +1737,10 @@ class MenuGuiManager(private val plugin: Diawars) {
                     respond(player, it)
                     return
                 }
+                plugin.eventManager.lobbyBlock(player)?.let {
+                    respond(player, it)
+                    return
+                }
                 plugin.textInputManager.openPrompt(player, TextInputManager.Prompt.EVENT_CREATE)
             }
             "resume" -> {
