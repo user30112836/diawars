@@ -42,6 +42,7 @@ import de.davidsw.diawars.listeners.PvPListener
 import de.davidsw.diawars.listeners.ReportListener
 import de.davidsw.diawars.listeners.RewardListener
 import de.davidsw.diawars.listeners.VaultListener
+import de.davidsw.diawars.listeners.WarListener
 import de.davidsw.diawars.listeners.WhitelistListener
 import de.davidsw.diawars.listeners.WorldProtectionListener
 import de.davidsw.diawars.managers.AdminGuiManager
@@ -74,6 +75,7 @@ import de.davidsw.diawars.managers.ShulkerAccessManager
 import de.davidsw.diawars.managers.TeamManager
 import de.davidsw.diawars.managers.TextInputManager
 import de.davidsw.diawars.managers.VaultManager
+import de.davidsw.diawars.managers.WarManager
 import de.davidsw.diawars.managers.ZoneManager
 import de.davidsw.diawars.stores.BorderPreferencesStore
 import de.davidsw.diawars.stores.BugShotStore
@@ -105,6 +107,7 @@ import de.davidsw.diawars.stores.ScoreboardPreferencesStore
 import de.davidsw.diawars.stores.VaultClaimStore
 import de.davidsw.diawars.stores.VaultDiamondStore
 import de.davidsw.diawars.stores.SqlStore
+import de.davidsw.diawars.stores.WarStore
 import de.davidsw.diawars.util.SqliteDatabase
 import org.bukkit.Bukkit.getWorlds
 import org.bukkit.GameRules
@@ -116,6 +119,7 @@ class Store(
     val pvpStatusStore: PvPStatusStore,
     val lobbyStateStore: PlayerStateStore,
     val eventStateStore: PlayerStateStore,
+    val warStateStore: PlayerStateStore,
     val eventStore: EventStore,
     val eventInventoryStore: EventInventoryStore,
     val eventConfigStore: EventConfigStore,
@@ -142,16 +146,17 @@ class Store(
     val playtimeStore: PlaytimeStore,
     val countdownStore: CountdownStore,
     val leaderboardStore: LeaderboardStore,
+    val warStore: WarStore,
 ) {
     // reportShotStore/bugShotStore are missing here on purpose: screenshots are
     // written inline on upload (custody write), so there is nothing to flush periodically.
     private val all: List<SqlStore> = listOf(
         playerDiamondStore, borderPreferencesStore, pvpStatusStore,
-        lobbyStateStore, eventStateStore, eventStore, eventInventoryStore, eventConfigStore,
+        lobbyStateStore, eventStateStore, warStateStore, eventStore, eventInventoryStore, eventConfigStore,
         playerSpawnStore, rewardStore, scoreboardPreferencesStore, messageStore,
         vaultDiamondStore, vaultClaimStore, bugStore, onboardingStore, clientInfoStore,
         imageLimitStore, imageDisplayNameStore, imageSplitPatternStore, imageMapStore, imageBanStore, nightVisionStore, reportStore,
-        modRequestStore, diamondLogStore, playtimeStore, countdownStore, leaderboardStore,
+        modRequestStore, diamondLogStore, playtimeStore, countdownStore, leaderboardStore, warStore,
     )
 
     fun flushDirty(): Int = all.count { it.flushIfDirty() }
@@ -174,6 +179,7 @@ class Diawars : JavaPlugin() {
     lateinit var rewardManager: RewardManager
     lateinit var lobbyManager: LobbyManager
     lateinit var countdownManager: CountdownManager
+    lateinit var warManager: WarManager
     lateinit var afkManager: AfkManager
     lateinit var shulkerAccessManager: ShulkerAccessManager
     lateinit var messageManager: MessageManager
@@ -209,6 +215,7 @@ class Diawars : JavaPlugin() {
             pvpStatusStore = PvPStatusStore(this),
             lobbyStateStore = PlayerStateStore(this, "lobby_player_states.yml"),
             eventStateStore = PlayerStateStore(this, "event_player_states.yml"),
+            warStateStore = PlayerStateStore(this, "war_player_states.yml"),
             eventStore = EventStore(this),
             eventInventoryStore = EventInventoryStore(this),
             eventConfigStore = EventConfigStore(this),
@@ -235,6 +242,7 @@ class Diawars : JavaPlugin() {
             playtimeStore = PlaytimeStore(this),
             countdownStore = CountdownStore(this),
             leaderboardStore = LeaderboardStore(this),
+            warStore = WarStore(this),
         )
 
         zoneManager = ZoneManager(this)
@@ -250,6 +258,8 @@ class Diawars : JavaPlugin() {
         lobbyManager = LobbyManager(this)
         // Right after the lobby manager: LobbyManager.locked reads the countdown state.
         countdownManager = CountdownManager(this)
+        // Right after the countdown manager: LobbyManager.locked reads both states.
+        warManager = WarManager(this)
         afkManager = AfkManager(this)
         shulkerAccessManager = ShulkerAccessManager()
         messageManager = MessageManager(this)
@@ -282,6 +292,7 @@ class Diawars : JavaPlugin() {
         // Resumes a persisted server-start countdown (or runs its start sequence
         // when the target passed while the server was offline).
         countdownManager.restore()
+        warManager.restore()
         afkManager.start()
         playtimeManager.start()
         leaderboardManager.start()
@@ -301,6 +312,7 @@ class Diawars : JavaPlugin() {
         server.pluginManager.registerEvents(RewardListener(this), this)
         server.pluginManager.registerEvents(DiamondListener(this), this)
         server.pluginManager.registerEvents(LobbyListener(this), this)
+        server.pluginManager.registerEvents(WarListener(this), this)
         server.pluginManager.registerEvents(MessageListener(this), this)
         server.pluginManager.registerEvents(VaultListener(this), this)
         server.pluginManager.registerEvents(BugListener(this), this)
@@ -412,6 +424,7 @@ class Diawars : JavaPlugin() {
         vaultManager.loadFromConfig()
         modWhitelistManager.loadFromConfig()
         nightVisionManager.refreshGlobalState()
+        warManager.reloadSchedule()
 
         if (config.getBoolean("border.enabled", true)) {
             borderManager.startBorderDisplay()
@@ -423,6 +436,7 @@ class Diawars : JavaPlugin() {
     override fun onDisable() {
         if (::eventManager.isInitialized) eventManager.saveActiveInventories()
         if (::playtimeManager.isInitialized) playtimeManager.saveActiveOnShutdown()
+        if (::warManager.isInitialized) warManager.shutdown()
         if (::store.isInitialized) store.flushAllNow()
         if (::diamondLogManager.isInitialized) diamondLogManager.flushSync()
         if (::database.isInitialized) database.close()

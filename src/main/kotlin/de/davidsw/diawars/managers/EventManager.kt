@@ -78,6 +78,20 @@ class EventManager(private val plugin: Diawars) {
         )
     }
 
+    /**
+     * While a war is preparing, running or finishing, nobody (admins included)
+     * may enter or create an event world. Returns an error to show the
+     * player, or null when entering an event is allowed.
+     */
+    fun warBlock(player: Player, creating: Boolean = false): Result.Error? {
+        if (!plugin.warManager.blocksEvents()) return null
+        val verb = if (creating) "kein Event erstellen" else "kein Event betreten"
+        return Result.Error(
+            "<red>Während der ${plugin.warManager.displayName()} ${plugin.warManager.blockPhaseText()} " +
+                "kannst du $verb. Du kannst nur in der Hauptwelt oder Lobby spielen!</red>"
+        )
+    }
+
     private fun fightBlock(player: Player, entering: Boolean): Result.Error? {
         if (!plugin.pvpManager.isInFight(player.uniqueId)) return null
         val remaining = plugin.pvpManager.fightTimeRemainingText(player.uniqueId)
@@ -97,6 +111,7 @@ class EventManager(private val plugin: Diawars) {
             return Result.Error("<red>Du befindest dich bereits in einem Event!</red>")
         }
         countdownBlock(player, creating = true)?.let { return it }
+        warBlock(player, creating = true)?.let { return it }
         fightBlock(player, entering = true)?.let { return it }
         val limit = plugin.config.getInt("diamond-limit", 32)
         if (plugin.diamondLimitManager.countDiamonds(player) > limit) {
@@ -141,6 +156,7 @@ class EventManager(private val plugin: Diawars) {
             return Result.Error("<red>Du befindest dich bereits in einem Event!</red>")
         }
         countdownBlock(player)?.let { return it }
+        warBlock(player)?.let { return it }
         fightBlock(player, entering = true)?.let { return it }
         val limit = plugin.config.getInt("diamond-limit", 32)
         if (plugin.diamondLimitManager.countDiamonds(player) > limit) {
@@ -263,6 +279,7 @@ class EventManager(private val plugin: Diawars) {
         if (sessions.containsKey(admin.uniqueId)) {
             return Result.Error("<red>Du befindest dich bereits in einem Event!</red>")
         }
+        warBlock(admin)?.let { return it }
         fightBlock(admin, entering = true)?.let { return it }
         val event = store.getEvent(id) ?: return Result.Error("<red>Unbekanntes Event!</red>")
         if (event.state != EventState.SUBMITTED && event.state != EventState.ACCEPTED) {
@@ -555,6 +572,7 @@ class EventManager(private val plugin: Diawars) {
             return Result.Error("<red>Du befindest dich bereits in einem Event!</red>")
         }
         countdownBlock(player)?.let { return it }
+        warBlock(player)?.let { return it }
         fightBlock(player, entering = true)?.let { return it }
 
         val limit = plugin.config.getInt("diamond-limit", 32)

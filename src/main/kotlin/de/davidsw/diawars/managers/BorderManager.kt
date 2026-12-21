@@ -29,6 +29,7 @@ class BorderManager(private val plugin: Diawars) {
     }
 
     private fun displayBorderForOnlinePlayers() {
+        if (plugin.warManager.isRunning()) return
         // Config is read once per run, not once per player/particle cell.
         val below = plugin.config.getInt("border.vertical-below", 10).coerceIn(0, 64)
         val above = plugin.config.getInt("border.vertical-above", 24).coerceIn(0, 128)

@@ -45,6 +45,11 @@ class ConfigManager(private val plugin: Diawars) {
         Option("afk.threshold-seconds", Type.INT, 300, "AFK-Schwelle (s)"),
         Option("vault.claim-distance", Type.DOUBLE, 5.0, "Vault-Beanspruchungsdistanz"),
         Option("storage.flush-interval-seconds", Type.INT, 30, "Storage-Flush-Intervall (s)"),
+        Option("war.enabled", Type.BOOL, true, "Kriegszeit aktiviert"),
+        Option("war.display-name", Type.STRING, "Kriegszeit", "Anzeigename der Kriegszeit"),
+        Option("war.warning-seconds", Type.INT, 900, "Kriegszeit-Vorwarnphase (s)"),
+        Option("war.preparation-seconds", Type.INT, 300, "Kriegszeit-Vorbereitungsphase (s)"),
+        Option("war.manual-duration-seconds", Type.INT, 3600, "Kriegszeit Dauer bei manuellem Start (s)"),
     )
 
     private val byKey = options.associateBy { it.key }

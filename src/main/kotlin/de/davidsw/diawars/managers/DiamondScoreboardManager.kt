@@ -67,7 +67,7 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
     /** Same coloring as the tab list/chat: AFK gray, PvP red, PvP-off green. */
     fun playerColor(player: Player): NamedTextColor = when {
         plugin.afkManager.isAfk(player.uniqueId) -> NamedTextColor.GRAY
-        plugin.store.pvpStatusStore.isPvPEnabled(player.uniqueId) -> NamedTextColor.DARK_RED
+        plugin.pvpManager.isEffectivePvPEnabled(player.uniqueId) -> NamedTextColor.DARK_RED
         else -> NamedTextColor.DARK_GREEN
     }
 
@@ -185,7 +185,9 @@ class DiamondScoreboardManager(private val plugin: Diawars) {
         val teamDiamonds = plugin.store.playerDiamondStore.getTotalTeamCount(team) + plugin.store.vaultDiamondStore.getTeamTotal(team)
         val opponents = team.opponent()
         val opponentsDiamonds = plugin.store.playerDiamondStore.getTotalTeamCount(opponents) + plugin.store.vaultDiamondStore.getTeamTotal(opponents)
-        val ownZone = plugin.zoneManager.isInOwnZone(player)
+        // Geographic display value: during the war isInOwnZone is always true,
+        // but the sidebar still shows the half you're standing in (cosmetic only).
+        val ownZone = plugin.zoneManager.isInOwnHalfGeographic(player)
         val ownVaultId = plugin.store.vaultClaimStore.getClaimByOwner(player.uniqueId)?.vaultId
         val ownVaultDiamonds = ownVaultId?.let { plugin.store.vaultDiamondStore.getVaultCount(it) }
 

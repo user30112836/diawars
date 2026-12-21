@@ -70,6 +70,15 @@ class PlayerStateStore(plugin: Diawars, fileName: String = "player_states.yml") 
 
     fun getState(playerId: UUID) = cache[playerId]
 
+    fun savedPlayerIds(): Set<UUID> = cache.keys.toSet()
+
+    /** Discards a saved state without restoring it (war staging redirect). */
+    fun clearState(playerId: UUID) {
+        if (cache.remove(playerId) == null) return
+        dirty.touch(playerId)
+        flushNow()
+    }
+
     fun restoreState(player: Player, minimal: Boolean = false, deferred: Boolean = false): Boolean {
         val state = cache.remove(player.uniqueId) ?: return false
         // Durable removal BEFORE granting items back: a crash after this point must

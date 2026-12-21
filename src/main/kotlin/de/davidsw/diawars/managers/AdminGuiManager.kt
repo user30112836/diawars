@@ -186,6 +186,7 @@ class AdminGuiManager(private val plugin: Diawars) {
         "playtime" -> buildPlaytime(filter)
         "realtime" -> buildRealtime()
         "countdown" -> buildCountdown()
+        "war" -> buildWar()
         "leaderboard" -> buildLeaderboard()
         else -> null
     }
@@ -207,6 +208,10 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("countdownRemainingSeconds", plugin.countdownManager.remainingSeconds())
         addProperty("countdownTargetEpochSeconds", plugin.countdownManager.targetEpochSeconds() ?: 0L)
         addProperty("nightVision", plugin.config.getBoolean("night-vision-toggle", true))
+        addProperty("warActive", plugin.warManager.isRunning())
+        addProperty("warPhase", plugin.warManager.activeRun()?.phase ?: "")
+        addProperty("warRemainingSeconds", plugin.warManager.remainingSeconds())
+        addProperty("warNextStartEpochSeconds", plugin.warManager.nextStartEpoch())
     }
 
     private fun buildCountdown(): JsonObject = JsonObject().apply {
@@ -224,6 +229,79 @@ class AdminGuiManager(private val plugin: Diawars) {
         addProperty("lobbyLocked", plugin.lobbyManager.locked)
         addProperty("manualLocked", plugin.lobbyManager.manualLocked)
         addProperty("lobbyPlayers", plugin.lobbyManager.lobbyPlayerCount())
+    }
+
+    private fun buildWar(): JsonObject = JsonObject().apply {
+        val war = plugin.warManager
+        val run = war.activeRun()
+        addProperty("enabled", war.isEnabled())
+        addProperty("windowsText", war.windowsDescription())
+        addProperty("nextStartEpochSeconds", war.nextStartEpoch())
+        addProperty("preparationSeconds", plugin.config.getInt("war.preparation-seconds", 300))
+        addProperty("active", run != null)
+        addProperty("phase", run?.phase ?: "")
+        addProperty("runId", run?.id ?: "")
+        addProperty("manual", run?.manual ?: false)
+        addProperty("startedBy", run?.startedBy ?: "")
+        addProperty("remainingSeconds", war.remainingSeconds())
+        addProperty("actualStartEpochSeconds", run?.actualStart ?: 0L)
+        addProperty("actualEndEpochSeconds", run?.actualEnd ?: 0L)
+        addProperty("backupComplete", run?.backupComplete ?: false)
+        addProperty("archiveComplete", run?.archiveComplete ?: false)
+        addProperty("restoreComplete", run?.restoreComplete ?: false)
+        val teams = JsonArray()
+        for (team in Team.entries) {
+            val total = plugin.store.playerDiamondStore.getTotalTeamCount(team) +
+                plugin.store.vaultDiamondStore.getTeamTotal(team)
+            teams.add(JsonObject().apply {
+                addProperty("key", team.name)
+                addProperty("displayName", team.displayName)
+                addProperty("start", run?.startBalance(team.name) ?: 0)
+                addProperty("current", total)
+                addProperty("deltaCurrent", if (run != null) total - run.startBalance(team.name) else 0)
+                addProperty("end", run?.endBalance(team.name) ?: 0)
+                addProperty("deltaFinal", if (run != null) run.delta(team.name) else 0)
+            })
+        }
+        add("teams", teams)
+        val spot = plugin.config.getConfigurationSection("war.reward-spot")
+        addProperty("spotConfigured", spot != null)
+        addProperty("spotText", if (spot != null) "${spot.getString("world", "?")} ${spot.getInt("x")} | ${spot.getInt("z")}" else "Lobby-Spawn (Fallback)")
+        val archives = JsonArray()
+        val last = plugin.store.warStore.latestRun()
+        if (last != null) {
+            archives.add(JsonObject().apply {
+                addProperty("runId", last.id)
+                addProperty("phase", last.phase)
+                addProperty("winnerTeam", last.winnerTeam ?: "")
+                addProperty("rewardAmount", last.rewardAmount)
+                addProperty("actualStartEpochSeconds", last.actualStart)
+            })
+        }
+        add("lastRun", last?.let {
+            JsonObject().apply {
+                addProperty("runId", it.id)
+                addProperty("phase", it.phase)
+                addProperty("winnerTeam", it.winnerTeam ?: "")
+                addProperty("rewardAmount", it.rewardAmount)
+                addProperty("actualStartEpochSeconds", it.actualStart)
+                addProperty("actualEndEpochSeconds", it.actualEnd)
+            }
+        } ?: JsonObject())
+        val history = JsonArray()
+        for (past in plugin.store.warStore.allRuns().take(10)) {
+            history.add(JsonObject().apply {
+                addProperty("runId", past.id)
+                addProperty("phase", past.phase)
+                addProperty("winnerTeam", past.winnerTeam ?: "")
+                addProperty("rewardAmount", past.rewardAmount)
+                addProperty("actualStartEpochSeconds", past.actualStart)
+                addProperty("actualEndEpochSeconds", past.actualEnd)
+                addProperty("deltaA", past.delta(Team.TEAM_A.name))
+                addProperty("deltaB", past.delta(Team.TEAM_B.name))
+            })
+        }
+        add("history", history)
     }
 
     /**

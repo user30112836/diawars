@@ -49,6 +49,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "pvp" -> handlePvp(sender, args.drop(1))
             "lobby" -> handleLobby(sender, args.drop(1))
             "countdown" -> handleCountdown(sender, args.drop(1))
+            "war" -> handleWar(sender, args.drop(1))
             "leaderboard" -> handleLeaderboard(sender, args.drop(1))
             "msg" -> handleMsg(sender, args.drop(1))
             "image" -> handleImage(sender, args.drop(1))
@@ -648,6 +649,10 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         val countdown = plugin.countdownManager
         when (args.getOrNull(0)?.lowercase()) {
             "start" -> {
+                if (plugin.warManager.isActivePhase()) {
+                    sender.sendMessage(mm("<red>Während einer Kriegszeit kann kein Serverstart-Countdown gestartet werden.</red>"))
+                    return
+                }
                 val durationArg = args.getOrNull(1)
                 val duration = if (durationArg != null) {
                     CountdownManager.parseDurationSeconds(durationArg)
@@ -682,6 +687,10 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             }
 
             "at" -> {
+                if (plugin.warManager.isActivePhase()) {
+                    sender.sendMessage(mm("<red>Während einer Kriegszeit kann kein Serverstart-Countdown gestartet werden.</red>"))
+                    return
+                }
                 if (countdown.isRunning()) {
                     val remaining = CountdownManager.formatRemaining(countdown.remainingSeconds())
                     sender.sendMessage(
@@ -758,6 +767,122 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin countdown at <zeit></yellow><gray> - Countdown auf eine feste Startzeit setzen (TT.MM.JJJJ-HH:mm, z. B. 12.12.2026-18:00)</gray>
                 <yellow>/admin countdown cancel</yellow><gray> - Countdown abbrechen (Lobby wird wieder geöffnet, kein Start)</gray>
                 <yellow>/admin countdown status</yellow><gray> - Verbleibende Zeit und Zielzeit anzeigen</gray>
+                """.trimIndent(),
+            ),
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // war mode (Kriegszeit)
+    // ------------------------------------------------------------------
+
+    private fun handleWar(sender: CommandSender, args: List<String>) {
+        val war = plugin.warManager
+        fun reply(error: String?) {
+            if (error != null) sender.sendMessage(mm(error))
+        }
+        when (args.getOrNull(0)?.lowercase()) {
+            "start" -> {
+                val durationArg = args.getOrNull(1)
+                val duration = if (durationArg != null) {
+                    CountdownManager.parseDurationSeconds(durationArg)
+                } else {
+                    plugin.config.getInt("war.manual-duration-seconds", 3600).toLong()
+                        .takeIf { it in 1..CountdownManager.MAX_DURATION_SECONDS }
+                }
+                if (duration == null) {
+                    sender.sendMessage(mm("<red>Ungültige Dauer${durationArg?.let { " '<yellow>${escape(it)}</yellow>'" } ?: ""}!</red> <gray>Erlaubt sind z. B. <yellow>45s</yellow>, <yellow>10m</yellow> oder <yellow>2h</yellow>.</gray>"))
+                    return
+                }
+                val error = war.startManual(duration, sender.name)
+                reply(error)
+                if (error == null) {
+                    sender.sendMessage(mm("<green>✓ ${war.displayName()}: Vorbereitung gestartet (Dauer ${CountdownManager.formatRemaining(duration)} nach der Sicherungsphase).</green>"))
+                }
+            }
+            "skip" -> {
+                val error = war.skipPhase()
+                reply(error)
+                if (error == null) sender.sendMessage(mm("<green>✓ Phase übersprungen.</green>"))
+            }
+            "stop" -> {
+                val error = war.stop()
+                reply(error)
+                if (error == null) sender.sendMessage(mm("<green>✓ Kriegszeit wird beendet, Welt wird zurückgesetzt und die Belohnung verteilt.</green>"))
+            }
+            "abort", "cancel" -> {
+                val error = war.abort()
+                reply(error)
+                if (error == null) sender.sendMessage(mm("<green>✓ Kriegszeit wird abgebrochen (Welt-Restore ohne Belohnung).</green>"))
+            }
+            "retry" -> {
+                val error = war.retry()
+                reply(error)
+                if (error == null) sender.sendMessage(mm("<green>✓ Finish wird erneut versucht.</green>"))
+            }
+            "spot" -> {
+                val player = sender as? Player
+                    ?: run { sender.sendMessage(mm("<red>Nur als Spieler möglich.</red>")); return }
+                if (!plugin.lobbyManager.isLobbyWorld(player.world.name)) {
+                    sender.sendMessage(mm("<red>Der Belohnungs-Spot muss in der Lobby gesetzt werden.</red>"))
+                    return
+                }
+                if (war.setRewardSpot(player.location)) {
+                    sender.sendMessage(mm("<green>✓ Belohnungs-Spot der Kriegszeit auf deine Position gesetzt.</green>"))
+                } else {
+                    sender.sendMessage(mm("<red>Spot konnte nicht gespeichert werden.</red>"))
+                }
+            }
+            "inspect" -> {
+                val player = sender as? Player
+                    ?: run { sender.sendMessage(mm("<red>Nur als Spieler möglich.</red>")); return }
+                val runId = args.getOrNull(1)
+                    ?: run { sender.sendMessage(mm("<red>Verwendung: /admin war inspect &lt;run-id&gt;</red>")); return }
+                war.inspect(player, runId)?.let { sender.sendMessage(mm(it)) }
+            }
+            "leave" -> {
+                val player = sender as? Player
+                    ?: run { sender.sendMessage(mm("<red>Nur als Spieler möglich.</red>")); return }
+                if (!war.leaveInspect(player)) {
+                    sender.sendMessage(mm("<yellow>Du siehst dir aktuell kein Kriegszeit-Archiv an.</yellow>"))
+                }
+            }
+            "list" -> {
+                war.listLines(args.getOrNull(1)?.toIntOrNull() ?: 10).forEach { sender.sendMessage(mm(it)) }
+            }
+            "worlds" -> {
+                war.listArchiveWorldLines().forEach { sender.sendMessage(mm(it)) }
+            }
+            "delete" -> {
+                val target = args.getOrNull(1)
+                    ?: run { sender.sendMessage(mm("<red>Verwendung: /admin war delete &lt;run-id|all&gt;</red>")); return }
+                war.deleteWarArchives(target).forEach { sender.sendMessage(mm(it)) }
+            }
+            "status", null -> {
+                war.statusLines().forEach { sender.sendMessage(mm(it)) }
+            }
+            else -> sendWarHelp(sender)
+        }
+    }
+
+    private fun sendWarHelp(sender: CommandSender) {
+        sender.sendMessage(
+            mm(
+                """
+                <gold>=== Kriegszeit ===</gold>
+                <yellow>/admin war start [dauer]</yellow><gray> - Kriegszeit sofort starten (Vorbereitung + Sicherung, dann Dauer)</gray>
+                <yellow>/admin war skip</yellow><gray> - Aktuelle Phase überspringen (Vorwarnung/Vorbereitung/Kriegszeit)</gray>
+                <yellow>/admin war stop</yellow><gray> - Kriegszeit regulär beenden (Restore + Belohnung)</gray>
+                <yellow>/admin war abort|cancel</yellow><gray> - Abbrechen: Welt-Restore ohne Belohnung</gray>
+                <yellow>/admin war retry</yellow><gray> - Fehlgeschlagenes Zurücksetzen erneut versuchen</gray>
+                <yellow>/admin war status</yellow><gray> - Zeitfenster, Phase, Bilanzen und Archive anzeigen</gray>
+                <yellow>/admin war list [anzahl]</yellow><gray> - Frühere Runs auflisten</gray>
+                <yellow>/admin war worlds</yellow><gray> - Archivierte Kriegszeit-Welten auf der Platte auflisten (mit Größe)</gray>
+                <yellow>/admin war delete &lt;run-id|all&gt;</yellow><gray> - Archiv-Welten eines Runs (oder alle) löschen und Speicher freigeben</gray>
+                <yellow>/admin war spot</yellow><gray> - Belohnungs-Spot in der Lobby auf deine Position setzen</gray>
+                <yellow>/admin war inspect &lt;run-id&gt;</yellow><gray> - Archiv-Welt einer beendeten Kriegszeit im Spectator-Modus ansehen</gray>
+                <yellow>/admin war leave</yellow><gray> - Archiv-Ansicht beenden</gray>
+                <gray>Zeitfenster werden in der config.yml unter <yellow>war.windows</yellow> konfiguriert.</gray>
                 """.trimIndent(),
             ),
         )
@@ -1616,6 +1741,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin pvp <spieler|all> <on|off></yellow><gray> - PvP-Status setzen</gray>
                 <yellow>/admin lobby lock|unlock|status</yellow><gray> - Lobby sperren/freigeben</gray>
                 <yellow>/admin countdown start [dauer]|at <zeit>|cancel|status</yellow><gray> - Serverstart-Countdown starten/abbrechen/anzeigen (Lobby-Sperre bis zum Start)</gray>
+                <yellow>/admin war start [dauer]|skip|stop|abort|cancel|status|spot|list|inspect &lt;run&gt;|leave|retry</yellow><gray> - Kriegszeit (Zeitfenster in config.yml war.windows): Vorbereitung mit Welt-Sicherung, PvP für alle, keine Events/Teamhälften, danach Restore + Belohnung</gray>
                 <yellow>/admin leaderboard status|prizes|prize|setprizes|stop|paynow|finishmonth|newseason|list</yellow><gray> - Bestenlisten-Preise (leaderboards.yml), Runden anhalten/auszahlen, Unbegrenzt beenden</gray>
                 <yellow>/admin msg <spieler|team-a|team-b|all> <nachricht></yellow><gray> - Nachricht mit [Server]-Tag senden</gray>
                 <yellow>/admin image limit <inc|dec> <spieler></yellow><gray> - Bildlimit ändern</gray>
@@ -1648,7 +1774,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "leaderboard", "msg", "image", "vault", "config", "playtime", "realtime")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "war", "leaderboard", "msg", "image", "vault", "config", "playtime", "realtime")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1751,6 +1877,20 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 }
                 if (args.size == 3 && args[1].equals("start", ignoreCase = true)) {
                     return listOf("30s", "1m", "5m", "10m", "30m", "1h").filter { it.startsWith(args[2].lowercase()) }
+                }
+            }
+
+            "war" -> {
+                if (args.size == 2) {
+                    return listOf("start", "skip", "stop", "abort", "cancel", "status", "spot", "list", "inspect", "leave", "retry", "worlds", "delete")
+                        .filter { it.startsWith(args[1].lowercase()) }
+                }
+                if (args.size == 3 && args[1].equals("start", ignoreCase = true)) {
+                    return listOf("30s", "5m", "30m", "1h", "2h").filter { it.startsWith(args[2].lowercase()) }
+                }
+                if (args.size == 3 && (args[1].equals("inspect", ignoreCase = true) || args[1].equals("delete", ignoreCase = true))) {
+                    return (plugin.store.warStore.allRuns().map { it.id } + "all")
+                        .filter { it.startsWith(args[2]) }
                 }
             }
 

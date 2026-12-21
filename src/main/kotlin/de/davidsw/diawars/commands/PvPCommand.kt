@@ -51,6 +51,10 @@ class PvPCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
     }
 
     private fun handleToggle(player: Player) {
+        if (plugin.pvpManager.warForcesPvP(player.uniqueId)) {
+            player.sendMessage(mm("<red>Dein PvP-Status kann während der Kriegszeit nicht geändert werden. PvP ist für alle aktiviert.</red>"))
+            return
+        }
         if (plugin.pvpManager.eventForcesPvP(player.uniqueId)) {
             player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6\u00ffner gesteuert.</red>"))
             return
@@ -115,6 +119,10 @@ class PvPCommand(private val plugin: Diawars): CommandExecutor, TabCompleter {
     }
 
     private fun handleCancel(player: Player) {
+        if (plugin.pvpManager.warForcesPvP(player.uniqueId)) {
+            player.sendMessage(mm("<red>Dein PvP-Status kann w\u00e4hrend der Kriegszeit nicht ge\u00e4ndert werden. PvP ist f\u00fcr alle aktiviert.</red>"))
+            return
+        }
         if (plugin.pvpManager.eventForcesPvP(player.uniqueId)) {
             player.sendMessage(mm("<red>Dein PvP-Status kann in einer Event-Welt nicht ge\u00e4ndert werden. Er wird vom Event-Er\u00f6\u00ffner gesteuert.</red>"))
             return

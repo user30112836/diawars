@@ -25,6 +25,16 @@ class LobbyManager(private val plugin: Diawars) {
 
     fun isInLobby(playerId: UUID): Boolean = playerId in playersInLobby
 
+    /** Drops the lobby tracking without teleporting (war return teleport). */
+    fun forgetLobby(playerId: UUID) {
+        playersInLobby.remove(playerId)
+    }
+
+    /** Marks [playerId] as in-lobby without teleporting (war end: lobby spawn). */
+    fun markInLobby(playerId: UUID) {
+        playersInLobby.add(playerId)
+    }
+
     /**
      * Manual admin lock (`/admin lobby lock`), independent of a running
      * countdown. Persisted in config.yml (`lobby.manual-locked`) so a
@@ -45,7 +55,7 @@ class LobbyManager(private val plugin: Diawars) {
      * after this manager in `Diawars.onEnable`, before anything reads this.
      */
     val locked: Boolean
-        get() = manualLocked || plugin.countdownManager.isRunning()
+        get() = manualLocked || plugin.countdownManager.isRunning() || plugin.warManager.holdsLobby
 
     fun lobbyPlayerCount(): Int = playersInLobby.size
 
@@ -92,7 +102,8 @@ class LobbyManager(private val plugin: Diawars) {
         }
     }
 
-    fun sendToLobby(player: Player): Boolean {
+    fun sendToLobby(player: Player, saveState: Boolean = true): Boolean {
+        if (plugin.warManager.isInspecting(player.uniqueId)) return false
         if (isInLobby(player.uniqueId)) return false
         if (plugin.eventManager.getSession(player.uniqueId) != null) return false
         // No escape to the safe lobby while tagged in a fight.
@@ -100,7 +111,10 @@ class LobbyManager(private val plugin: Diawars) {
 
         val location = getSpawnLocation() ?: return false
 
-        states.saveState(player)
+        // The war finish passes saveState = false: the saved return state still
+        // holds the pre-war location (terrain matches the restored world), while
+        // the live inventory travels with the player either way.
+        if (saveState) states.saveState(player)
         player.teleport(location)
         playersInLobby.add(player.uniqueId)
 
@@ -112,6 +126,18 @@ class LobbyManager(private val plugin: Diawars) {
         // Locked lobby: regular players stay inside, admins always pass.
         if (locked && !player.hasPermission("diawars.admin")) return false
         playersInLobby.remove(player.uniqueId)
+
+        // After a war, players wait in the lobby; leaving it returns them to
+        // their last real-world position from before the war (persisted at war
+        // entry), not to the team spawn. The staging-era lobby saved state is
+        // stale by then and gets discarded.
+        val warReturn = plugin.warManager.consumeReturnLocation(player)
+        if (warReturn != null) {
+            states.clearState(player.uniqueId)
+            plugin.store.onboardingStore.markEnteredMainWorld(player.uniqueId)
+            player.teleport(warReturn)
+            return true
+        }
 
         val onboarding = plugin.store.onboardingStore
         if (!onboarding.hasEnteredMainWorld(player.uniqueId)) {

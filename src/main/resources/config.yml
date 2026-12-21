@@ -63,3 +63,24 @@ vault:
 
 storage:
   flush-interval-seconds: 30
+
+war:
+  enabled: true
+  display-name: "Kriegszeit" # Name des Modus in Ankündigungen und der Bossbar
+  warning-seconds: 900 # Phase 1 (Vorankündigung): Spieler werden informiert, Item-Drop in der Lobby gesperrt, Lobby dauerhaft geladen
+  preparation-seconds: 300 # Phase 2 (Vorbereitung): Events werden gesperrt, Spieler in die Lobby geholt, Welt gesichert
+  manual-duration-seconds: 3600 # Dauer bei /admin war start ohne Angabe
+  # Jedes Fenster ist unabhängig: eigene Tage (MONDAY..SUNDAY) und eigene Zeiten (HH:mm, Serverzeitzone).
+  # Kein Fenster über Mitternacht (end muss nach start liegen).
+  windows:
+    - days: [SUNDAY]
+      start: "10:00"
+      end: "11:00"
+  worlds: [] # leer = alle geladenen Vanilla-Dimensionen (Overworld/Nether/End) außer Lobby, Events und Kriegs-Archive
+  reward-spot: # mit /admin war spot in der Lobby setzen
+    world: "lobby"
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    yaw: 0.0
+    pitch: 0.0

@@ -59,13 +59,39 @@ class PvPManager(private val plugin: Diawars) {
      * use the stored personal status.
      */
     fun isEffectivePvPEnabled(playerId: UUID): Boolean {
-        if (!eventSnapshots.containsKey(playerId)) return store.isPvPEnabled(playerId)
-        val eventId = plugin.eventManager.getSession(playerId)?.eventId ?: return store.isPvPEnabled(playerId)
-        return when (plugin.store.eventConfigStore.getConfig(eventId).pvpMode) {
-            EventPvPMode.FORCED_ON -> true
-            EventPvPMode.FORCED_OFF -> false
-            EventPvPMode.DEFAULT -> store.isPvPEnabled(playerId)
+        if (eventSnapshots.containsKey(playerId)) {
+            val eventId = plugin.eventManager.getSession(playerId)?.eventId
+            if (eventId != null) {
+                return when (plugin.store.eventConfigStore.getConfig(eventId).pvpMode) {
+                    EventPvPMode.FORCED_ON -> true
+                    EventPvPMode.FORCED_OFF -> false
+                    EventPvPMode.DEFAULT -> store.isPvPEnabled(playerId)
+                }
+            }
         }
+        // War mode forces PvP for everyone (no admin exemption); the stored
+        // personal status is never rewritten and applies again afterwards.
+        if (plugin.warManager.isRunning()) return true
+        return store.isPvPEnabled(playerId)
+    }
+
+    /** True while the war overrules the player's personal PvP toggle. */
+    fun warForcesPvP(playerId: UUID): Boolean =
+        !eventSnapshots.containsKey(playerId) && plugin.warManager.isRunning()
+
+    /** True when neither an event organizer mode nor the war allows toggling. */
+    fun pvpToggleBlocked(playerId: UUID): Boolean = eventForcesPvP(playerId) || warForcesPvP(playerId)
+
+    /** Discards every pending personal toggle (called when the war starts). */
+    fun beginWar() {
+        for ((playerId, status) in store.getAll().entries.toList()) {
+            if (status.toggleActive) cancelToggle(playerId)
+        }
+    }
+
+    /** Clears every fight tag (called when a war ends, so nobody stays combat-tagged afterwards). */
+    fun resetFightTimers() {
+        lastFight.clear()
     }
 
     fun isInFight(playerId: UUID): Boolean {
@@ -153,7 +179,7 @@ class PvPManager(private val plugin: Diawars) {
             // While a server-start countdown runs, its action bar (sent every
             // second by the countdown manager) stays permanently visible
             // instead of alternating with the PvP status here.
-            if (plugin.countdownManager.isRunning()) return@Runnable
+            if (plugin.countdownManager.isRunning() || plugin.warManager.isRunning() || plugin.warManager.isPreparing()) return@Runnable
             if (store.hasPendingToggle(player.uniqueId)) {
                 val minutes = floor(store.getRemainingTime(player.uniqueId).toDouble() / 60).toInt()
                 val seconds = (store.getRemainingTime(player.uniqueId).toDouble() % 60).toInt()

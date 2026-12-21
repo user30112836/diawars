@@ -115,6 +115,9 @@ class DiamondLimitManager(private val plugin: Diawars) {
 
     fun trackDiamond(item: Item) {
         if (!item.isValid || item.isDead) return
+        // War reward diamonds never despawn and carry their own team-colored
+        // label; the war manager owns them instead of the despawn timer.
+        if (plugin.warManager.rewardTeam(item) != null) return
         if (item.uniqueId in trackedDiamonds) return
 
         item.isGlowing = true

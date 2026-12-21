@@ -63,6 +63,8 @@ class PvPListener(private val plugin: Diawars): Listener {
                 }
             }
         }
+        // War mode: PvP is forced on for everyone outside the lobby.
+        if (plugin.warManager.isRunning()) return true
         return store.isPvPEnabled(attackerId) && store.isPvPEnabled(victimId)
     }
 

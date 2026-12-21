@@ -15,6 +15,13 @@ data class VaultClaim(
     val displayName: String = "",
 )
 
+/** Serializable claim snapshot (war start) for the claim rollback at the war end. */
+data class VaultClaimSnapshot(
+    val owner: String,
+    val invited: List<String> = emptyList(),
+    val displayName: String = "",
+)
+
 class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
     private val claimsByVault = mutableMapOf<String, VaultClaim>()
     private val claimByOwner = mutableMapOf<UUID, VaultClaim>()
@@ -73,6 +80,27 @@ class VaultClaimStore(plugin: Diawars) : SqlStore(plugin, "vault_claims") {
         claimsByVault[vaultId] = updated
         claimByOwner[updated.owner] = updated
         dirty.touch(vaultId)
+        saveImmediately()
+    }
+
+    /** Serializable copy of every claim (war start snapshot). */
+    fun snapshotClaims(): Map<String, VaultClaimSnapshot> = claimsByVault.mapValues { (_, claim) ->
+        VaultClaimSnapshot(claim.owner.toString(), claim.invited.map { it.toString() }, claim.displayName)
+    }
+
+    /** Replaces all claims with [snapshot] (war end rollback); vaults missing there become unclaimed. */
+    fun restoreClaims(snapshot: Map<String, VaultClaimSnapshot>) {
+        val affected = claimsByVault.keys + snapshot.keys
+        claimsByVault.clear()
+        claimByOwner.clear()
+        for ((vaultId, snap) in snapshot) {
+            val owner = runCatching { UUID.fromString(snap.owner) }.getOrNull() ?: continue
+            val invited = snap.invited.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toMutableSet()
+            val claim = VaultClaim(vaultId, owner, invited, snap.displayName)
+            claimsByVault[vaultId] = claim
+            claimByOwner[owner] = claim
+        }
+        affected.forEach { dirty.touch(it) }
         saveImmediately()
     }
 

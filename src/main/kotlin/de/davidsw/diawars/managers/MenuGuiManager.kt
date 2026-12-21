@@ -191,6 +191,10 @@ class MenuGuiManager(private val plugin: Diawars) {
         }
         val lobbyLore = when {
             inEvent -> listOf("Verlasse zuerst dein Event", "um die Lobby zu betreten")
+            lobbyLockedOut && plugin.warManager.holdsLobby -> listOf(
+                "Die Kriegszeit wird vorbereitet bzw. die Welt zurückgesetzt",
+                "Lobby verlassen erst danach moeglich",
+            )
             lobbyLockedOut && countdown.isRunning() -> listOf(
                 "Serverstart in ${CountdownManager.formatRemaining(countdown.remainingSeconds())}",
                 "Lobby verlassen erst nach dem Start möglich",
@@ -246,6 +250,11 @@ class MenuGuiManager(private val plugin: Diawars) {
             addProperty("countdownRemainingSeconds", countdown.remainingSeconds())
             addProperty("countdownTargetEpochSeconds", countdown.targetEpochSeconds() ?: 0L)
             addProperty("countdownServerNowEpochSeconds", System.currentTimeMillis() / 1000)
+            addProperty("warActive", plugin.warManager.isRunning())
+            addProperty("warRemainingSeconds", plugin.warManager.remainingSeconds())
+            addProperty("warTargetEpochSeconds", plugin.warManager.activeRun()?.actualEnd ?: 0L)
+            addProperty("warServerNowEpochSeconds", System.currentTimeMillis() / 1000)
+            addProperty("warDisplayName", plugin.warManager.rawDisplayName())
             add("buttons", buttons)
         }
     }
@@ -278,12 +287,13 @@ class MenuGuiManager(private val plugin: Diawars) {
         val nvEnabled = plugin.nightVisionManager.hasEnabled(player.uniqueId)
         val heldItem = player.inventory.itemInMainHand
         val canOpenInv = de.davidsw.diawars.util.MaterialSets.isShulkerBox(heldItem.type) || heldItem.type == org.bukkit.Material.ENDER_CHEST
-        val pvpForced = plugin.pvpManager.eventForcesPvP(player.uniqueId)
+        val pvpForced = plugin.pvpManager.pvpToggleBlocked(player.uniqueId)
+        val pvpWarForced = plugin.pvpManager.warForcesPvP(player.uniqueId)
 
         val buttons = JsonArray()
         run { val slot = 19
             if (pvpForced) {
-                buttons.add(buttonJson("pvp", "PvP", "barrier", listOf("Wird vom Event-Er\u00f6ffner gesteuert"), slot, enabled = false))
+                buttons.add(buttonJson("pvp", "PvP", "barrier", listOf(if (pvpWarForced) "Während der Kriegszeit ist PvP für alle aktiviert" else "Wird vom Event-Er\u00f6ffner gesteuert"), slot, enabled = false))
             } else if (hasPending) {
                 val destination = plugin.store.pvpStatusStore.getToggleDestination(player.uniqueId) ?: true
                 val remaining = plugin.store.pvpStatusStore.getRemainingTime(player.uniqueId)
@@ -783,7 +793,9 @@ class MenuGuiManager(private val plugin: Diawars) {
         if (ScoreboardComponent.ZONE_STATUS in enabled) {
             val (text, color) = when {
                 !plugin.zoneManager.isZoneWorld(player.world) -> "Neutrale Zone" to "gold"
-                plugin.zoneManager.isInOwnZone(player) -> "Heimatzone" to "dark_green"
+                // During the war the halves have no meaning anymore; the label
+                // still shows the geographic half you're standing in.
+                plugin.zoneManager.isInOwnHalfGeographic(player) -> "Heimatzone" to "dark_green"
                 else -> "Gegnerzone" to "dark_red"
             }
             line(Triple(" $text", color, false))
@@ -855,6 +867,17 @@ class MenuGuiManager(private val plugin: Diawars) {
                 "countdownRemaining",
                 if (countdownBlocked) {
                     CountdownManager.formatRemaining(plugin.countdownManager.remainingSeconds())
+                } else {
+                    ""
+                },
+            )
+            // Same for the war: no admin exemption, so this is not permission-based.
+            val warBlocked = plugin.warManager.blocksEvents()
+            addProperty("warBlocked", warBlocked)
+            addProperty(
+                "warRemaining",
+                if (warBlocked) {
+                    CountdownManager.formatRemaining(plugin.warManager.remainingSeconds())
                 } else {
                     ""
                 },
@@ -1268,7 +1291,6 @@ class MenuGuiManager(private val plugin: Diawars) {
                 }
             })
         })
-        }
     }
 
     // ------------------------------------------------------------------
@@ -1355,6 +1377,11 @@ class MenuGuiManager(private val plugin: Diawars) {
         if (action != "click") return
         // Under FORCED_ON/FORCED_OFF the organizer mode overrules the personal
         // toggle; under DEFAULT (and outside events) toggling works as usual.
+        if (doc.string("button") == "pvp" && plugin.pvpManager.warForcesPvP(player.uniqueId)) {
+            player.sendMessage(mm("<red>Dein PvP-Status kann w\u00e4hrend der Kriegszeit nicht ge\u00e4ndert werden. PvP ist f\u00fcr alle aktiviert.</red>"))
+            refresh(player, "toggles")
+            return
+        }
         if (doc.string("button") == "pvp" && plugin.pvpManager.eventForcesPvP(player.uniqueId)) {
             when (doc.string("button")) {
                 "pvp" -> {

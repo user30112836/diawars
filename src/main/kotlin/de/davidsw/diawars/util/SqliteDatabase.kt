@@ -565,6 +565,70 @@ class SqliteDatabase(private val plugin: Diawars, private val file: File) {
             "ALTER TABLE event_configs ADD COLUMN spawn_yaw REAL",
             "ALTER TABLE event_configs ADD COLUMN spawn_pitch REAL",
         ),
+        // v19: scheduled war runs (phase machine, team diamond snapshots, vault
+        // snapshots for the rollback at the end, backup/archive completion flags).
+        listOf(
+            """
+            CREATE TABLE war_runs (
+                id                TEXT PRIMARY KEY,
+                phase             TEXT NOT NULL,
+                scheduled_start   INTEGER NOT NULL DEFAULT 0,
+                scheduled_end     INTEGER NOT NULL DEFAULT 0,
+                actual_start      INTEGER NOT NULL DEFAULT 0,
+                actual_end        INTEGER NOT NULL DEFAULT 0,
+                started_by        TEXT,
+                manual            INTEGER NOT NULL DEFAULT 0,
+                start_team_a      INTEGER NOT NULL DEFAULT 0,
+                start_team_b      INTEGER NOT NULL DEFAULT 0,
+                end_team_a        INTEGER NOT NULL DEFAULT 0,
+                end_team_b        INTEGER NOT NULL DEFAULT 0,
+                winner_team       TEXT,
+                reward_amount     INTEGER NOT NULL DEFAULT 0,
+                reward_dropped_at INTEGER NOT NULL DEFAULT 0,
+                worlds_json       TEXT NOT NULL DEFAULT '[]',
+                vault_counts_json TEXT NOT NULL DEFAULT '{}',
+                vault_claims_json TEXT NOT NULL DEFAULT '{}',
+                backup_complete   INTEGER NOT NULL DEFAULT 0,
+                archive_complete  INTEGER NOT NULL DEFAULT 0,
+                restore_complete  INTEGER NOT NULL DEFAULT 0,
+                finish_with_reward INTEGER NOT NULL DEFAULT 1
+            )
+            """.trimIndent(),
+        ),
+        // v20: war inventory restores still owed to players who were offline
+        // when their war ended (snapshots live in player_states, store
+        // 'war_player_states').
+        listOf(
+            """
+            CREATE TABLE war_pending_inventories (
+                player TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL
+            )
+            """.trimIndent(),
+        ),
+        // v21: two-stage preparation (warning phase start + preparation start).
+        listOf(
+            "ALTER TABLE war_runs ADD COLUMN warning_start INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE war_runs ADD COLUMN prep_start INTEGER NOT NULL DEFAULT 0",
+        ),
+        // v22: admin phase-skip flag (start the war right after the backup).
+        listOf(
+            "ALTER TABLE war_runs ADD COLUMN skip_requested INTEGER NOT NULL DEFAULT 0",
+        ),
+        // v23: pre-war real-world positions to return to when leaving the lobby after a war.
+        listOf(
+            """
+            CREATE TABLE war_return_locations (
+                player TEXT PRIMARY KEY,
+                world  TEXT NOT NULL,
+                x      REAL NOT NULL,
+                y      REAL NOT NULL,
+                z      REAL NOT NULL,
+                yaw    REAL NOT NULL,
+                pitch  REAL NOT NULL
+            )
+            """.trimIndent(),
+        ),
     )
 
     fun open() {

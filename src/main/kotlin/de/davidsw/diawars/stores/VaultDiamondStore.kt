@@ -38,6 +38,19 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
         flushNow()
     }
 
+    /** Immutable copy of all vault counts (war start snapshot). */
+    fun snapshotCounts(): Map<String, Int> = cache.toMap()
+
+    /** Replaces all vault counts with [snapshot] (war end rollback); missing vaults count as 0. */
+    fun restoreCounts(snapshot: Map<String, Int>) {
+        val affected = cache.keys + snapshot.keys
+        cache.clear()
+        cache.putAll(snapshot.filterValues { it != 0 })
+        teamTotalsInitialized = false
+        affected.forEach { dirty.touch(it) }
+        flushNow()
+    }
+
     fun getTeamTotal(team: Team): Int {
         if (!teamTotalsInitialized) rebuildTeamTotals()
         return teamTotals.getOrDefault(team, 0)
