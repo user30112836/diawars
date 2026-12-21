@@ -51,6 +51,14 @@ class TeamManager(private val plugin: Diawars) {
         loadSpawnFromConfig(config, Team.TEAM_A)
         loadSpawnFromConfig(config, Team.TEAM_B)
 
+        // Membership may have changed: cached team diamond totals are stale.
+        // Guarded because this runs from init before Diawars.store exists;
+        // PlayerDiamondStore.loadFrom() invalidates lazily in that case.
+        try {
+            plugin.store.playerDiamondStore.invalidateTeamTotals()
+        } catch (_: UninitializedPropertyAccessException) {
+        }
+
         plugin.logger.info("Loaded teams: ${playerTeams.values}")
     }
 

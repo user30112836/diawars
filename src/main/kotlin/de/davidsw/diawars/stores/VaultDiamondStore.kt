@@ -21,7 +21,7 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
 
     fun addDiamonds(vaultId: String, amount: Int) {
         cache[vaultId] = (cache.getOrDefault(vaultId, 0) + amount).coerceAtLeast(0)
-        teamTotalsInitialized = false
+        invalidateTeamTotals()
         dirty.touch(vaultId)
         markDirty()
         // The physical block is persisted by the world save independently of
@@ -32,7 +32,7 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
 
     fun removeDiamonds(vaultId: String, amount: Int) {
         cache[vaultId] = (cache.getOrDefault(vaultId, 0) - amount).coerceAtLeast(0)
-        teamTotalsInitialized = false
+        invalidateTeamTotals()
         dirty.touch(vaultId)
         markDirty()
         flushNow()
@@ -46,9 +46,15 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
         val affected = cache.keys + snapshot.keys
         cache.clear()
         cache.putAll(snapshot.filterValues { it != 0 })
-        teamTotalsInitialized = false
+        invalidateTeamTotals()
         affected.forEach { dirty.touch(it) }
         flushNow()
+    }
+
+    /** Drops the cached per-team sums; the next [getTeamTotal] rebuilds them lazily. */
+    fun invalidateTeamTotals() {
+        teamTotals.clear()
+        teamTotalsInitialized = false
     }
 
     fun getTeamTotal(team: Team): Int {
@@ -57,11 +63,21 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
     }
 
     private fun rebuildTeamTotals() {
-        teamTotals.clear()
-        teamTotalsInitialized = true
-        for (team in Team.entries) {
-            teamTotals[team] = plugin.vaultManager.getVaultsForTeam(team).sumOf { getVaultCount(it.id) }
+        val vaultManager = try {
+            plugin.vaultManager
+        } catch (_: UninitializedPropertyAccessException) {
+            teamTotalsInitialized = false
+            return
         }
+        // Compute into a fresh map first so a failure mid-loop cannot leave
+        // partial totals behind while marked initialized.
+        val totals = mutableMapOf<Team, Int>()
+        for (team in Team.entries) {
+            totals[team] = vaultManager.getVaultsForTeam(team).sumOf { getVaultCount(it.id) }
+        }
+        teamTotals.clear()
+        teamTotals.putAll(totals)
+        teamTotalsInitialized = true
     }
 
     override fun loadFrom(connection: Connection) {
@@ -73,7 +89,7 @@ class VaultDiamondStore(plugin: Diawars) : SqlStore(plugin, "vault_diamonds") {
                 }
             }
         }
-        teamTotalsInitialized = false
+        invalidateTeamTotals()
         plugin.logger.info("Loaded diamond counts for ${cache.size} vault(s).")
     }
 

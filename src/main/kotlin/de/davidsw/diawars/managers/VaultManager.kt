@@ -72,6 +72,15 @@ class VaultManager(private val plugin: Diawars) {
 
         regions = list
         sortedVaultsCache = null
+
+        // Vault -> team assignments may have changed: cached team diamond
+        // totals are stale. Guarded like TeamManager in case this manager
+        // is ever constructed before Diawars.store.
+        try {
+            plugin.store.vaultDiamondStore.invalidateTeamTotals()
+        } catch (_: UninitializedPropertyAccessException) {
+        }
+
         plugin.logger.info("Loaded ${regions.size} vault region(s).")
     }
 

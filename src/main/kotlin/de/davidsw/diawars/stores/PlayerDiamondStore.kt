@@ -61,6 +61,12 @@ class PlayerDiamondStore(plugin: Diawars) : SqlStore(plugin, "diamond_scores") {
         return teamTotals.getOrDefault(team, 0)
     }
 
+    /** Drops the cached per-team sums; the next [getTotalTeamCount] rebuilds them lazily. */
+    fun invalidateTeamTotals() {
+        teamTotals.clear()
+        teamTotalsInitialized = false
+    }
+
     private fun rebuildTeamTotals() {
         val teamManager = try {
             plugin.teamManager
@@ -68,11 +74,15 @@ class PlayerDiamondStore(plugin: Diawars) : SqlStore(plugin, "diamond_scores") {
             teamTotalsInitialized = false
             return
         }
-        teamTotals.clear()
-        teamTotalsInitialized = true
+        // Compute into a fresh map first so a failure mid-loop cannot leave
+        // partial totals behind while marked initialized.
+        val totals = mutableMapOf<Team, Int>()
         for (team in Team.entries) {
-            teamTotals[team] = teamManager.getTeamMembers(team).sumOf { getStoredCount(it) }
+            totals[team] = teamManager.getTeamMembers(team).sumOf { getStoredCount(it) }
         }
+        teamTotals.clear()
+        teamTotals.putAll(totals)
+        teamTotalsInitialized = true
     }
 
     override fun loadFrom(connection: Connection) {
@@ -91,7 +101,9 @@ class PlayerDiamondStore(plugin: Diawars) : SqlStore(plugin, "diamond_scores") {
                 }
             }
         }
-        rebuildTeamTotals()
+        // Lazy: teamManager may not exist yet depending on wiring order, and
+        // the first getTotalTeamCount() rebuilds from the freshly loaded cache.
+        invalidateTeamTotals()
         plugin.logger.info("Loaded diamond scores for ${cache.size} player(s).")
     }
 
@@ -102,8 +114,11 @@ class PlayerDiamondStore(plugin: Diawars) : SqlStore(plugin, "diamond_scores") {
         dirty.touch(playerId)
         markDirty()
         val team = plugin.teamManager.getPlayerTeam(playerId)
-        if (team != null && old != count) {
-            if (!teamTotalsInitialized) rebuildTeamTotals()
+        if (team != null && old != count && teamTotalsInitialized) {
+            // Only maintain the sums incrementally when they are valid. When
+            // invalidated, the cache above already holds the new count, so a
+            // rebuild on the next getTotalTeamCount() picks it up — applying
+            // the delta on top of a rebuild here would double-count it.
             teamTotals[team] = (teamTotals.getOrDefault(team, 0) + (count - old))
         }
     }
