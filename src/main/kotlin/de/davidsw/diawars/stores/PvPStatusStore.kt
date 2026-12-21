@@ -139,6 +139,10 @@ class PvPStatusStore(plugin: Diawars) : SqlStore(plugin, "pvp_status") {
     }
 
     override fun writeTo(ops: MutableList<SqlOp>) {
+        // A pending toggle that was already flushed is not dirty at shutdown,
+        // so without this its remaining time at shutdown is never saved and
+        // the restart resumes from the stale value of the last flush.
+        if (finalFlush) cache.forEach { (id, s) -> if (s.toggleActive) dirty.touch(id) }
         for (playerId in dirty.drain()) {
             val status = cache[playerId]
             if (status == null) {
