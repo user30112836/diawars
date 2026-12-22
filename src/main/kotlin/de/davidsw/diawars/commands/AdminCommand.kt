@@ -313,7 +313,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "add" -> {
                 val text = args.drop(1).joinToString(" ")
                 if (text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules add <text> (\"# …\" = Überschrift, \"-\" = Leerzeile)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules add <text> (\"§1 …\" = Abschnitt, \"§1.1 …\" = Paragraf, \"-\" = Leerzeile)</red>"))
                     return
                 }
                 sender.sendMessage(mm(manager.addEntry(text)))
@@ -353,7 +353,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 """
                 <gold>=== Serverregeln-Administration (rules.yml) ===</gold>
                 <yellow>/admin rules list</yellow><gray> - Regeln mit Eintrag-Nummern anzeigen</gray>
-                <yellow>/admin rules add <text></yellow><gray> - Regel anhängen ("# …" = Überschrift, "-" = Leerzeile)</gray>
+                <yellow>/admin rules add <text></yellow><gray> - Regel anhängen ("§1 …" = Abschnitt, "§1.1 …" = Paragraf, "-" = Leerzeile; ohne Präfix wird automatisch nummeriert)</gray>
                 <yellow>/admin rules set <nummer> <text></yellow><gray> - Eintrag ändern ("-" = Leerzeile)</gray>
                 <yellow>/admin rules remove <nummer></yellow><gray> - Eintrag löschen</gray>
                 <yellow>/admin rules title <titel></yellow><gray> - Titel setzen</gray>

@@ -2,25 +2,30 @@
 # mit /rules im Chat angezeigt. Kann auch über /admin rules verwaltet
 # werden (add|remove|set|title) oder direkt hier bearbeiten + /admin reload.
 #
-# Aufbau der entries-Liste:
-# - "# Überschrift"  -> Zwischenüberschrift (wird nicht mitnummeriert)
-# - "" (leer)        -> Leerzeile
-# - jeder andere Text -> nummerierte Regel (Nummer wird automatisch gesetzt)
+# Die Regeln stehen im Paragrafen-Stil (§) statt in Kategorien:
+# - "§1 Überschrift"   -> Abschnitt (fett angezeigt, z. B. "§1 Allgemeine Regeln")
+# - "§1.1 Regeltext"   -> Paragraf unter dem Abschnitt §1
+# - "# Überschrift"    -> wie "§…"-Abschnitt, Nummer wird automatisch vergeben (Altformat)
+# - Text ohne Präfix   -> nächster Paragraf (§x.y unter dem aktuellen Abschnitt,
+#                         vor dem ersten Abschnitt ein eigener §x-Paragraf)
+# - "" (leer)          -> Leerzeile
+# Explizite §-Nummern setzen die Zähler für folgende Einträge ohne Präfix zurück,
+# z. B. steht nach "§2.5 …" der nächste Text ohne Präfix als §2.6.
 
 title: "Serverregeln"
 
 entries:
-  - "# Allgemeine Regeln"
-  - "Keine Cheats, Hacks, Exploits oder Mods, die dir unfairen Vorteil verschaffen. Erlaubte Mods stehen im Menü unter \"Erlaubte Mods\"."
-  - "Kein Griefing: Zerstöre oder verändere keine Bauten anderer Spieler ohne deren Erlaubnis."
-  - "Sei respektvoll gegenüber anderen Spielern – keine Beleidigungen, kein Spam, keine Werbung."
-  - "Keine Beleidigungen oder diskriminierende Inhalte in Namen, Skins, Schildern, Büchern oder Bildern."
+  - "§1 Allgemeine Regeln"
+  - "§1.1 Keine Cheats, Hacks, Exploits oder Mods, die dir unfairen Vorteil verschaffen. Erlaubte Mods stehen im Menü unter \"Erlaubte Mods\"."
+  - "§1.2 Kein Griefing: Zerstöre oder verändere keine Bauten anderer Spieler ohne deren Erlaubnis."
+  - "§1.3 Sei respektvoll gegenüber anderen Spielern – keine Beleidigungen, kein Spam, keine Werbung."
+  - "§1.4 Keine beleidigenden oder diskriminierenden Inhalte in Namen, Skins, Schildern, Büchern oder Bildern."
   - ""
-  - "# Diawars-Regeln"
-  - "Diamanten, die auf dem Boden liegen, gehören niemandem, bis sie jemand aufhebt – außer markierte Belohnungen (z. B. aus der Kriegszeit)."
-  - "Vaults dürfen nur von ihrem Besitzer und eingeladenen Mitnutzern verwendet werden."
-  - "Events dürfen erst nach der Annahme durch einen Admin betreten werden; falsch gebaute Events können zurückgesetzt werden."
+  - "§2 Diawars-Regeln"
+  - "§2.1 Diamanten, die auf dem Boden liegen, gehören niemandem, bis sie jemand aufhebt – außer markierte Belohnungen (z. B. aus der Kriegszeit)."
+  - "§2.2 Vaults dürfen nur von ihrem Besitzer und eingeladenen Mitnutzern verwendet werden."
+  - "§2.3 Events dürfen erst nach der Annahme durch einen Admin betreten werden; falsch gebaute Events können zurückgesetzt werden."
   - ""
-  - "# Verstöße"
-  - "Bei Verstößen gegen diese Regeln entscheiden die Admins über die Konsequenzen (Verwarnung, Sperre)."
-  - "Wenn du einen Verstoß siehst, melde ihn über das Menü oder mit /report, statt selbst einzugreifen."
+  - "§3 Verstöße"
+  - "§3.1 Bei Verstößen gegen diese Regeln entscheiden die Admins über die Konsequenzen (Verwarnung, Sperre)."
+  - "§3.2 Wenn du einen Verstoß siehst, melde ihn über das Menü oder mit /report, statt selbst einzugreifen."

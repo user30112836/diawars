@@ -14,9 +14,13 @@ import org.bukkit.entity.Player
  * Server rules shown to players in the client-mod menu (main-menu button
  * "Serverregeln", section "rules") and in chat via <code>/rules</code>
  * (the fallback for players without the mod). The rule texts live in
- * <code>rules.yml</code> (<code>title</code> + <code>entries</code>): an
- * entry starting with "# " is a heading, an empty entry a blank line and
- * everything else a numbered rule (numbering is derived, never stored).
+ * <code>rules.yml</code> (<code>title</code> + <code>entries</code>) in
+ * legal paragraph style: an explicit "§1 …" entry is a section heading,
+ * "§1.1 …" a paragraph under it. Legacy forms keep working with derived
+ * labels: "# …" is the next section heading (§2, §3, …) and plain text the
+ * next paragraph of the current section (§2.1, §2.2, …; before any section
+ * a top-level §1, §2, …). Empty entries are blank lines. Explicit labels
+ * resync the counters, so plain entries after "§2.5 …" continue at §2.6.
  * Admins edit them in the file (+ <code>/admin reload</code>) or with
  * <code>/admin rules add|remove|set|title</code>, which rewrite the file.
  * Note that a command edit re-saves the YAML through Bukkit, which strips
@@ -32,8 +36,12 @@ class RulesManager(private val plugin: Diawars) {
 
     enum class Kind { HEADING, BLANK, RULE }
 
-    /** One display entry: [number] is the 1-based rule number (0 for headings/blanks). */
-    data class RuleEntry(val kind: Kind, val text: String, val number: Int)
+    /**
+     * One display entry: [label] is the paragraph label ("§1", "§1.1", …;
+     * empty for blanks), [number] the legacy flat number (section or
+     * sub-paragraph number, 0 for blanks) older clients still show.
+     */
+    data class RuleEntry(val kind: Kind, val text: String, val number: Int, val label: String = "")
 
     private val rulesFile = ConfigFiles.resolve(plugin, "rules.yml")
 
@@ -56,15 +64,50 @@ class RulesManager(private val plugin: Diawars) {
         plugin.logger.info("Loaded ${entries().count { it.kind == Kind.RULE }} server rule(s).")
     }
 
-    /** The entries with headings/blanks and derived rule numbers applied. */
+    /** Explicit paragraph label at the start of an entry: "§1 …", "§1.1 …", "§1.1.1 …". */
+    private val explicitLabel = Regex("^§(\\d+(?:\\.\\d+)*)(?:\\s+(.*))?$")
+
+    /**
+     * The entries classified into § sections/paragraphs: explicit "§…"
+     * prefixes win (one component = section heading, deeper = paragraph),
+     * "#" headings and plain texts get the next derived label. Explicit
+     * labels resync the counters for the derived entries that follow.
+     */
     fun entries(): List<RuleEntry> {
-        var number = 0
+        var section = 0
+        var sub = 0
         return rawEntries.map { raw ->
             val text = raw.trim()
+            val explicit = explicitLabel.matchEntire(text)
             when {
                 text.isEmpty() -> RuleEntry(Kind.BLANK, "", 0)
-                text.startsWith("#") -> RuleEntry(Kind.HEADING, text.removePrefix("#").trim(), 0)
-                else -> RuleEntry(Kind.RULE, text, ++number)
+                explicit != null -> {
+                    val parts = explicit.groupValues[1].split(".").mapNotNull { it.toIntOrNull() }
+                    val label = parts.joinToString(".", prefix = "§")
+                    val body = explicit.groupValues[2].trim()
+                    if (parts.size == 1) {
+                        section = parts[0]
+                        sub = 0
+                        RuleEntry(Kind.HEADING, body, section, label)
+                    } else {
+                        section = parts[0]
+                        sub = parts[1]
+                        RuleEntry(Kind.RULE, body, parts.last(), label)
+                    }
+                }
+                text.startsWith("#") -> {
+                    section++
+                    sub = 0
+                    RuleEntry(Kind.HEADING, text.removePrefix("#").trim(), section, "§$section")
+                }
+                section == 0 -> {
+                    section++
+                    RuleEntry(Kind.RULE, text, section, "§$section")
+                }
+                else -> {
+                    sub++
+                    RuleEntry(Kind.RULE, text, sub, "§$section.$sub")
+                }
             }
         }
     }
@@ -85,6 +128,7 @@ class RulesManager(private val plugin: Diawars) {
                     add(JsonObject().apply {
                         addProperty("kind", entry.kind.name.lowercase())
                         addProperty("number", entry.number)
+                        addProperty("label", entry.label)
                         addProperty("text", entry.text)
                     })
                 }
@@ -113,8 +157,8 @@ class RulesManager(private val plugin: Diawars) {
         parsed.forEach { entry ->
             lines += when (entry.kind) {
                 Kind.BLANK -> ""
-                Kind.HEADING -> "<aqua><bold>${escape(entry.text)}</bold></aqua>"
-                Kind.RULE -> "<white>${entry.number}. ${escape(entry.text)}</white>"
+                Kind.HEADING -> "<aqua><bold>${escape(entry.label)} ${escape(entry.text)}</bold></aqua>"
+                Kind.RULE -> "<gold>${escape(entry.label)}</gold> <white>${escape(entry.text)}</white>"
             }
         }
         return lines
@@ -138,11 +182,11 @@ class RulesManager(private val plugin: Diawars) {
         entries().forEachIndexed { index, entry ->
             lines += when (entry.kind) {
                 Kind.BLANK -> "<yellow>${index + 1}</yellow> <gray>(Leerzeile)</gray>"
-                Kind.HEADING -> "<yellow>${index + 1}</yellow> <aqua><bold># ${escape(entry.text)}</bold></aqua>"
-                Kind.RULE -> "<yellow>${index + 1}</yellow> <white>${escape(entry.text)}</white>"
+                Kind.HEADING -> "<yellow>${index + 1}</yellow> <aqua><bold>${escape(entry.label)} ${escape(entry.text)}</bold></aqua>"
+                Kind.RULE -> "<yellow>${index + 1}</yellow> <gold>${escape(entry.label)}</gold> <white>${escape(entry.text)}</white>"
             }
         }
-        lines += "<gray>Ändern: <white>/admin rules set|remove <nummer></white> – \"# …\" ist eine Überschrift, leerer Text eine Leerzeile.</gray>"
+        lines += "<gray>Ändern: <white>/admin rules set|remove <nummer></white> – „§1 …“ ist ein Abschnitt, „§1.1 …“ ein Paragraf, „# …“ eine nummerierte Überschrift, „-“ eine Leerzeile.</gray>"
         return lines
     }
 
