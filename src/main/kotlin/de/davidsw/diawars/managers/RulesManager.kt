@@ -276,7 +276,7 @@ class RulesManager(private val plugin: Diawars) {
             return lines
         }
         storedRules.forEachIndexed { i, rule ->
-            val label = "§${i + 1}"
+            val label = labelText(listOf(i + 1))
             lines += if (rule.name.isNotBlank()) {
                 "<aqua><bold>$label ${escape(rule.name)}</bold></aqua>"
             } else {
@@ -284,7 +284,7 @@ class RulesManager(private val plugin: Diawars) {
             }
             if (rule.text.isNotBlank()) lines += "<gray>${escape(rule.text).replace("\n", "\n ")}</gray>"
             rule.subrules.forEachIndexed { j, sub ->
-                val subLabel = "§${i + 1}.${j + 1}"
+                val subLabel = labelText(listOf(i + 1, j + 1))
                 if (sub.name.isNotBlank()) {
                     lines += "<gold>$subLabel</gold> <white>${escape(sub.name)}</white>"
                     if (sub.text.isNotBlank()) lines += "<gray>  ${escape(sub.text).replace("\n", "\n  ")}</gray>"
@@ -312,21 +312,21 @@ class RulesManager(private val plugin: Diawars) {
             return lines
         }
         storedRules.forEachIndexed { i, rule ->
-            val label = "§${i + 1}"
+            val label = labelText(listOf(i + 1))
             val name = rule.name.ifBlank { "(ohne Namen)" }
             lines += "<aqua><bold>$label ${escape(name)}</bold></aqua>"
             if (rule.text.isNotBlank()) {
                 lines += "<gray>  ${escape(truncate(rule.text))}</gray>"
             }
             rule.subrules.forEachIndexed { j, sub ->
-                val subLabel = "§${i + 1}.${j + 1}"
+                val subLabel = labelText(listOf(i + 1, j + 1))
                 val shown = sub.name.ifBlank { truncate(sub.text) }
                 lines += "<yellow>  $subLabel</yellow> <white>${escape(shown)}</white>" +
                     if (sub.name.isNotBlank() && sub.text.isNotBlank()) " <gray>(${escape(truncate(sub.text))})</gray>" else ""
             }
         }
-        lines += "<gray>Regel: <white>/admin rules add <name> [| <text>]</white> · Unterregel: <white>/admin rules addsub <§nr> [name |] <text></white> · " +
-            "<white>setname|settext|remove <§label> …</white></gray>"
+        lines += "<gray>Regel: <white>/admin rules add <name> [| <text>]</white> · Unterregel: <white>/admin rules addsub <nr> [name |] <text></white> · " +
+            "<white>setname|settext|remove <nr> …</white> (Nummern wie 1 oder 1.1, das § ist optional)</gray>"
         return lines
     }
 
@@ -351,21 +351,21 @@ class RulesManager(private val plugin: Diawars) {
         val (name, text) = splitNameText(raw, nameComesFirst = true)
         if (name.isEmpty() && text.isEmpty()) return "<red>Gib einen Namen für die Regel an!</red>"
         if (storedRules.size >= MAX_RULES) return "<red>Maximal $MAX_RULES Regeln sind möglich.</red>"
-        val label = "§${storedRules.size + 1}"
+        val label = labelText(listOf(storedRules.size + 1))
         return persist(storedRules + Rule(name = name, text = text), title,
             "<green>✓ Regel <gold>$label</gold> hinzugefügt: <white>${escape(name.ifBlank { truncate(text) })}</white></green>")
     }
 
     fun addSubRule(mainRaw: String, raw: String): String {
-        val parts = parseLabel(mainRaw) ?: return "<red>Ungültige Regel-Nummer: <yellow>${escape(mainRaw)}</yellow> (z. B. 1 oder §1)</red>"
-        if (parts.size != 1) return "<red>Für Unterregeln brauchst du die Nummer der Hauptregel (z. B. §1).</red>"
+        val parts = parseLabel(mainRaw) ?: return "<red>Ungültige Regel-Nummer: <yellow>${escape(mainRaw)}</yellow> (z. B. 1)</red>"
+        if (parts.size != 1) return "<red>Für Unterregeln brauchst du die Nummer der Hauptregel (z. B. 1).</red>"
         val index = parts[0] - 1
         val rule = storedRules.getOrNull(index)
-            ?: return "<red>Regel <yellow>§${parts[0]}</yellow> existiert nicht (1–${storedRules.size}).</red>"
+            ?: return "<red>Regel <yellow>${labelText(listOf(parts[0]))}</yellow> existiert nicht (1–${storedRules.size}).</red>"
         if (rule.subrules.size >= MAX_SUBRULES) return "<red>Maximal $MAX_SUBRULES Unterregeln pro Regel.</red>"
         val (name, text) = splitNameText(raw, nameComesFirst = false)
         if (name.isEmpty() && text.isEmpty()) return "<red>Gib einen Text für die Unterregel an!</red>"
-        val label = "§${parts[0]}.${rule.subrules.size + 1}"
+        val label = labelText(listOf(parts[0], rule.subrules.size + 1))
         val updated = storedRules.mapIndexed { i, r ->
             if (i == index) r.copy(subrules = r.subrules + SubRule(name = name, text = text)) else r
         }
@@ -405,7 +405,7 @@ class RulesManager(private val plugin: Diawars) {
                     if (i == parts[0] - 1) r.copy(subrules = r.subrules.filterIndexed { j, _ -> j != parts[1] - 1 }) else r
                 }
             }
-            else -> return "<red>Unter-Unterregeln gibt es nicht – nutze z. B. §1.1.</red>"
+            else -> return "<red>Unter-Unterregeln gibt es nicht – nutze z. B. 1.1.</red>"
         }
         return persist(updated, title, "<green>✓ <gold>${labelText(parts)}</gold> entfernt.</green>")
     }
@@ -425,10 +425,16 @@ class RulesManager(private val plugin: Diawars) {
         return parts
     }
 
-    private fun labelText(parts: List<Int>): String = parts.joinToString(".", prefix = "§")
+    /**
+     * Display form of a label ("§ 1.1"): the space after § is load-bearing —
+     * Minecraft text rendering legacy-parses "§1" as the dark-blue color
+     * code (eating the glyph and recoloring the text), while "§ 1" renders
+     * literally. Command input/tab completion keeps the canonical "§1.1".
+     */
+    private fun labelText(parts: List<Int>): String = parts.joinToString(".", prefix = "§ ")
 
     private fun labelError(raw: String): String =
-        "<red>Regel <yellow>${escape(raw)}</yellow> existiert nicht. Nutze z. B. §1 oder §1.1 (siehe /admin rules list).</red>"
+        "<red>Regel <yellow>${escape(raw)}</yellow> existiert nicht. Nutze z. B. 1 oder 1.1 (siehe /admin rules list).</red>"
 
     /**
      * Resolves a § label to an updater over a copy of the rules: the

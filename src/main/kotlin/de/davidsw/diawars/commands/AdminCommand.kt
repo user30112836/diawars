@@ -322,7 +322,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 val label = args.getOrNull(1)
                 val text = args.drop(2).joinToString(" ")
                 if (label == null || text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules addsub <§nr> [name |] <text></red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules addsub <nr> [name |] <text></red>"))
                     return
                 }
                 sender.sendMessage(mm(manager.addSubRule(label, text)))
@@ -331,7 +331,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 val label = args.getOrNull(1)
                 val text = args.drop(2).joinToString(" ")
                 if (label == null || text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules setname <§label> <name> (\"-\" = löschen)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules setname <nr> <name> (\"-\" = löschen)</red>"))
                     return
                 }
                 sender.sendMessage(mm(manager.setName(label, text)))
@@ -340,7 +340,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 val label = args.getOrNull(1)
                 val text = args.drop(2).joinToString(" ")
                 if (label == null || text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules settext <§label> <text> (\"-\" = löschen, \\n = Zeilenumbruch)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules settext <nr> <text> (\"-\" = löschen, \\n = Zeilenumbruch)</red>"))
                     return
                 }
                 sender.sendMessage(mm(manager.setText(label, text)))
@@ -348,7 +348,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "remove" -> {
                 val label = args.getOrNull(1)
                 if (label == null) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules remove <§label></red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules remove <nr></red>"))
                     return
                 }
                 sender.sendMessage(mm(manager.removeByLabel(label)))
@@ -372,10 +372,10 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <gold>=== Serverregeln-Administration (rules.yml) ===</gold>
                 <yellow>/admin rules list</yellow><gray> - Regeln mit §-Nummern anzeigen</gray>
                 <yellow>/admin rules add <name> [| erklärung]</yellow><gray> - Neue Hauptregel (§n) anhängen</gray>
-                <yellow>/admin rules addsub <§nr> [name |] <text></yellow><gray> - Unterregel (§n.m) zu einer Hauptregel hinzufügen</gray>
-                <yellow>/admin rules setname <§label> <name></yellow><gray> - Überschrift ändern ("-" = löschen)</gray>
-                <yellow>/admin rules settext <§label> <text></yellow><gray> - Erklärung/Text ändern ("-" = löschen, \n = Zeilenumbruch)</gray>
-                <yellow>/admin rules remove <§label></yellow><gray> - Regel (§1, inkl. Unterregeln) oder Unterregel (§1.1) löschen</gray>
+                <yellow>/admin rules addsub <nr> [name |] <text></yellow><gray> - Unterregel (§n.m) zu einer Hauptregel hinzufügen</gray>
+                <yellow>/admin rules setname <nr> <name></yellow><gray> - Überschrift ändern ("-" = löschen)</gray>
+                <yellow>/admin rules settext <nr> <text></yellow><gray> - Erklärung/Text ändern ("-" = löschen, \n = Zeilenumbruch)</gray>
+                <yellow>/admin rules remove <nr></yellow><gray> - Regel (§ 1, inkl. Unterregeln) oder Unterregel (§ 1.1) löschen</gray>
                 <yellow>/admin rules title <titel></yellow><gray> - Titel setzen</gray>
                 """.trimIndent(),
             ),
