@@ -32,6 +32,9 @@ class RulesManager(private val plugin: Diawars) {
         const val MAX_ENTRY_LENGTH = 500
         const val MAX_ENTRIES = 200
         const val MAX_TITLE_LENGTH = 80
+
+        /** Explicit paragraph label at the start of an entry: "§1 …", "§1.1 …", "§1.1.1 …". */
+        val explicitLabel = Regex("^§(\\d+(?:\\.\\d+)*)(?:\\s+(.*))?$")
     }
 
     enum class Kind { HEADING, BLANK, RULE }
@@ -63,9 +66,6 @@ class RulesManager(private val plugin: Diawars) {
             .take(MAX_ENTRIES)
         plugin.logger.info("Loaded ${entries().count { it.kind == Kind.RULE }} server rule(s).")
     }
-
-    /** Explicit paragraph label at the start of an entry: "§1 …", "§1.1 …", "§1.1.1 …". */
-    private val explicitLabel = Regex("^§(\\d+(?:\\.\\d+)*)(?:\\s+(.*))?$")
 
     /**
      * The entries classified into § sections/paragraphs: explicit "§…"
