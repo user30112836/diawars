@@ -13,6 +13,7 @@ import de.davidsw.diawars.commands.NightVisionCommand
 import de.davidsw.diawars.commands.PlaytimeCommand
 import de.davidsw.diawars.commands.PvPCommand
 import de.davidsw.diawars.commands.ReportCommand
+import de.davidsw.diawars.commands.RulesCommand
 import de.davidsw.diawars.commands.ScoresCommand
 import de.davidsw.diawars.commands.SelfKillCommand
 import de.davidsw.diawars.commands.TeamZonesCommand
@@ -66,6 +67,7 @@ import de.davidsw.diawars.managers.ModWhitelistManager
 import de.davidsw.diawars.managers.NightVisionManager
 import de.davidsw.diawars.managers.PlaytimeManager
 import de.davidsw.diawars.managers.ReportManager
+import de.davidsw.diawars.managers.RulesManager
 import de.davidsw.diawars.stores.PlayerDiamondStore
 import de.davidsw.diawars.managers.PvPManager
 import de.davidsw.diawars.managers.RecipeManager
@@ -197,6 +199,7 @@ class Diawars : JavaPlugin() {
     lateinit var playtimeManager: PlaytimeManager
     lateinit var menuGuiManager: MenuGuiManager
     lateinit var leaderboardManager: LeaderboardManager
+    lateinit var rulesManager: RulesManager
 
     lateinit var store: Store
     lateinit var database: SqliteDatabase
@@ -280,6 +283,7 @@ class Diawars : JavaPlugin() {
         playtimeManager = PlaytimeManager(this)
         menuGuiManager = MenuGuiManager(this)
         leaderboardManager = LeaderboardManager(this)
+        rulesManager = RulesManager(this)
 
         startStoreFlushTask()
 
@@ -396,6 +400,7 @@ class Diawars : JavaPlugin() {
         getCommand("mods")?.setExecutor(ModsCommand(this))
         getCommand("playtime")?.setExecutor(PlaytimeCommand(this))
         getCommand("countdown")?.setExecutor(CountdownCommand(this))
+        getCommand("rules")?.setExecutor(RulesCommand(this))
 
         if (config.getBoolean("border.enabled", true)) {
             borderManager.startBorderDisplay()
@@ -423,6 +428,7 @@ class Diawars : JavaPlugin() {
         teamManager.loadTeamsFromConfig()
         vaultManager.loadFromConfig()
         modWhitelistManager.loadFromConfig()
+        rulesManager.loadFromConfig()
         nightVisionManager.refreshGlobalState()
         warManager.reloadSchedule()
 

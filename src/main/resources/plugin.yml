@@ -69,10 +69,14 @@ commands:
     permission: diawars.use
   admin:
     description: Admin-Befehle (Reload, Inventar-Inspektion, Log, Bug-, Report-, Mod-Anfrage-, Event-, PvP-, Lobby-Verwaltung, Serverstart-Countdown und Bestenlisten, Server-Nachrichten, Bilder, Config). Ohne Argumente öffnet die Diawars Admin-Mod die Admin-GUI.
-    usage: /<command> <reload|inv|log|bug|report|mods|event|pvp|lobby|countdown|leaderboard|msg|image|config>
+    usage: /<command> <reload|inv|log|bug|report|mods|event|pvp|lobby|countdown|leaderboard|msg|image|config|rules>
     permission: diawars.admin
   countdown:
     description: Zeigt die Zeit bis zum Serverstart (sofern ein Countdown läuft)
+    usage: /<command>
+    permission: diawars.use
+  rules:
+    description: Zeigt die Serverregeln (Client-Mod-Menü oder Chat)
     usage: /<command>
     permission: diawars.use
 

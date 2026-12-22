@@ -123,6 +123,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         "events" -> buildEvents(player)
         "event_config" -> buildEventConfig(player, filter)
         "leaderboard" -> buildLeaderboard(player, filter)
+        "rules" -> plugin.rulesManager.buildSection()
         "image" -> buildImage(player, filter)
         else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
     }
@@ -142,7 +143,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         val defaultSlots = mapOf(
             "images" to 20, "leaderboard" to 21, "events" to 22, "lobby" to 24,
             "settings" to 29, "vault" to 31, "toggles" to 33, "report" to 38,
-            "bug" to 40, "playtime" to 41, "mods" to 42,
+            "bug" to 40, "playtime" to 41, "mods" to 42, "rules" to 43,
         )
 
         val buttons = JsonArray()
@@ -243,6 +244,13 @@ class MenuGuiManager(private val plugin: Diawars) {
         val count = plugin.modWhitelistManager.getAllowedMods().size
         val plural = "$count Mod${if (count == 1) "" else "s"}"
         btn("mods", "Erlaubte Mods", "spyglass", listOf("$plural auf diesem Server erlaubt", "Neue Mods kannst du im Dialog als Anfrage einreichen"))
+
+        val ruleCount = plugin.rulesManager.ruleCount()
+        btn("rules", "Serverregeln", "book", listOf(
+            if (ruleCount == 1) "1 Regel" else "$ruleCount Regeln",
+            "Klicken zum Ansehen",
+            "Auch mit /rules im Chat",
+        ))
 
         return JsonObject().apply {
             addProperty("title", "Diawars")
@@ -1362,6 +1370,7 @@ class MenuGuiManager(private val plugin: Diawars) {
             "playtime" -> plugin.playtimeManager.openStats(player)
             "leaderboard" -> openGui(player, "leaderboard")
             "mods" -> plugin.modWhitelistManager.openDialog(player)
+            "rules" -> plugin.rulesManager.openRules(player)
         }
     }
 

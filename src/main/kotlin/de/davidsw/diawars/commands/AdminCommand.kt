@@ -56,6 +56,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "team" -> handleTeam(sender, args.drop(1))
             "vault" -> handleVaultConfig(sender, args.drop(1))
             "config" -> handleConfig(sender, args.drop(1))
+            "rules" -> handleRules(sender, args.drop(1))
             "playtime" -> handlePlaytime(sender, args.drop(1))
             "realtime" -> handleRealtime(sender, args.drop(1))
             else -> sendHelp(sender)
@@ -303,6 +304,62 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             else -> sendModsHelp(sender)
         }
+    }
+
+    private fun handleRules(sender: CommandSender, args: List<String>) {
+        val manager = plugin.rulesManager
+        when (args.getOrNull(0)?.lowercase()) {
+            null, "list" -> sender.sendMessage(mm(manager.formatAdminList().joinToString("\n")))
+            "add" -> {
+                val text = args.drop(1).joinToString(" ")
+                if (text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules add <text> (\"# …\" = Überschrift, \"-\" = Leerzeile)</red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.addEntry(text)))
+            }
+            "remove" -> {
+                val index = args.getOrNull(1)?.toIntOrNull()
+                if (index == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules remove <nummer></red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.removeEntry(index)))
+            }
+            "set" -> {
+                val index = args.getOrNull(1)?.toIntOrNull()
+                val text = args.drop(2).joinToString(" ")
+                if (index == null || text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules set <nummer> <text> (\"-\" = Leerzeile)</red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.setEntry(index, text)))
+            }
+            "title" -> {
+                val text = args.drop(1).joinToString(" ")
+                if (text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules title <titel></red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.setTitle(text)))
+            }
+            else -> sendRulesHelp(sender)
+        }
+    }
+
+    private fun sendRulesHelp(sender: CommandSender) {
+        sender.sendMessage(
+            mm(
+                """
+                <gold>=== Serverregeln-Administration (rules.yml) ===</gold>
+                <yellow>/admin rules list</yellow><gray> - Regeln mit Eintrag-Nummern anzeigen</gray>
+                <yellow>/admin rules add <text></yellow><gray> - Regel anhängen ("# …" = Überschrift, "-" = Leerzeile)</gray>
+                <yellow>/admin rules set <nummer> <text></yellow><gray> - Eintrag ändern ("-" = Leerzeile)</gray>
+                <yellow>/admin rules remove <nummer></yellow><gray> - Eintrag löschen</gray>
+                <yellow>/admin rules title <titel></yellow><gray> - Titel setzen</gray>
+                """.trimIndent(),
+            ),
+        )
     }
 
     private fun respondMods(sender: CommandSender, result: de.davidsw.diawars.managers.ModWhitelistManager.Result) {
@@ -1758,6 +1815,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin playtime top <total|longest|last> [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
                 <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
                 <yellow>/admin realtime</yellow><gray> - Aktuelle Server-Echtzeit anzeigen</gray>
+                <yellow>/admin rules list|add|set|remove|title</yellow><gray> - Serverregeln verwalten (rules.yml, siehe auch /rules)</gray>
                 """.trimIndent(),
             ),
         )
@@ -1774,7 +1832,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
         args: Array<out String>,
     ): List<String> {
         if (args.size == 1) {
-            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "war", "leaderboard", "msg", "image", "vault", "config", "playtime", "realtime")
+            return listOf("reload", "inv", "log", "bug", "report", "mods", "event", "pvp", "lobby", "countdown", "war", "leaderboard", "msg", "image", "vault", "config", "playtime", "realtime", "rules")
                 .filter { it.startsWith(args[0].lowercase()) }
         }
 
@@ -1868,6 +1926,17 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "lobby" -> {
                 if (args.size == 2) {
                     return listOf("lock", "unlock", "spawn", "status").filter { it.startsWith(args[1].lowercase()) }
+                }
+            }
+
+            "rules" -> {
+                if (args.size == 2) {
+                    return listOf("list", "add", "set", "remove", "title").filter { it.startsWith(args[1].lowercase()) }
+                }
+                if (args.size == 3 && args[1].equals("remove", ignoreCase = true) ||
+                    args.size == 3 && args[1].equals("set", ignoreCase = true)) {
+                    return (1..plugin.rulesManager.entryCount()).map { it.toString() }
+                        .filter { it.startsWith(args[2]) }
                 }
             }
 
