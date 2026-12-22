@@ -1,31 +1,55 @@
-# Serverregeln – werden im Client-Mod-Menü (Button "Serverregeln") und
-# mit /rules im Chat angezeigt. Kann auch über /admin rules verwaltet
-# werden (add|remove|set|title) oder direkt hier bearbeiten + /admin reload.
+# Serverregeln – werden im Client-Mod-Menü (Button "Serverregeln", eine
+# Regel pro Seite mit Vor/zurück-Blättern) und mit /rules im Chat angezeigt.
+# Kann auch über /admin rules verwaltet werden (add|addsub|setname|settext|
+# remove|title) oder direkt hier bearbeiten + /admin reload.
 #
-# Die Regeln stehen im Paragrafen-Stil (§) statt in Kategorien:
-# - "§1 Überschrift"   -> Abschnitt (fett angezeigt, z. B. "§1 Allgemeine Regeln")
-# - "§1.1 Regeltext"   -> Paragraf unter dem Abschnitt §1
-# - "# Überschrift"    -> wie "§…"-Abschnitt, Nummer wird automatisch vergeben (Altformat)
-# - Text ohne Präfix   -> nächster Paragraf (§x.y unter dem aktuellen Abschnitt,
-#                         vor dem ersten Abschnitt ein eigener §x-Paragraf)
-# - "" (leer)          -> Leerzeile
-# Explizite §-Nummern setzen die Zähler für folgende Einträge ohne Präfix zurück,
-# z. B. steht nach "§2.5 …" der nächste Text ohne Präfix als §2.6.
+# Aufbau: Jede Regel ist ein nummerierter Paragraf mit kurzem Namen als
+# Überschrift, einer ausführlichen Erklärung darunter und optionalen
+# Unterregeln. Die Nummern werden aus der Reihenfolge gebildet (§1, §2, …;
+# Unterregeln §1.1, §1.2, …) und nicht in der Datei gespeichert.
+# - name:     kurze Überschrift der Regel (bzw. der Unterregel)
+# - text:     ausführliche Erklärung (mehrere Zeilen mit \n möglich)
+# - subrules: Unterregeln – entweder als Map mit name/text oder einfach
+#             als Text (dann ohne eigene Überschrift)
+#
+# Alte Dateien mit flacher entries-Liste ("§1 …", "§1.1 …", "# …", reiner
+# Text) werden beim Laden automatisch in dieses Format umgewandelt.
 
 title: "Serverregeln"
 
-entries:
-  - "§1 Allgemeine Regeln"
-  - "§1.1 Keine Cheats, Hacks, Exploits oder Mods, die dir unfairen Vorteil verschaffen. Erlaubte Mods stehen im Menü unter \"Erlaubte Mods\"."
-  - "§1.2 Kein Griefing: Zerstöre oder verändere keine Bauten anderer Spieler ohne deren Erlaubnis."
-  - "§1.3 Sei respektvoll gegenüber anderen Spielern – keine Beleidigungen, kein Spam, keine Werbung."
-  - "§1.4 Keine beleidigenden oder diskriminierenden Inhalte in Namen, Skins, Schildern, Büchern oder Bildern."
-  - ""
-  - "§2 Diawars-Regeln"
-  - "§2.1 Diamanten, die auf dem Boden liegen, gehören niemandem, bis sie jemand aufhebt – außer markierte Belohnungen (z. B. aus der Kriegszeit)."
-  - "§2.2 Vaults dürfen nur von ihrem Besitzer und eingeladenen Mitnutzern verwendet werden."
-  - "§2.3 Events dürfen erst nach der Annahme durch einen Admin betreten werden; falsch gebaute Events können zurückgesetzt werden."
-  - ""
-  - "§3 Verstöße"
-  - "§3.1 Bei Verstößen gegen diese Regeln entscheiden die Admins über die Konsequenzen (Verwarnung, Sperre)."
-  - "§3.2 Wenn du einen Verstoß siehst, melde ihn über das Menü oder mit /report, statt selbst einzugreifen."
+rules:
+  - name: "Kein Cheating"
+    text: "Cheating ist verboten, weil es allen anderen Spielern unfairen Vorteil nimmt und den Diawars-Gedanken kaputt macht. Dazu zählen Hacks und Mods wie KillAura, X-Ray, Autoclicker, Speed/Fly-Hacks, NoFall sowie das Ausnutzen von Bugs und Exploits."
+    subrules:
+      - name: "Erlaubte Mods"
+        text: "Nur die Mods, die im Menü unter \"Erlaubte Mods\" gelistet sind, dürfen verwendet werden. Neue Mods kannst du dort als Anfrage einreichen, statt sie einfach zu benutzen."
+      - name: "Bugs nicht ausnutzen"
+        text: "Wenn du einen Exploit oder Bug findest, nutze ihn nicht aus, sondern melde ihn mit /bug. Ausgenutzte Exploits werden rückgängig gemacht und können zu einer Sperre führen."
+  - name: "Kein Griefing"
+    text: "Zerstöre, verändere oder klaue keine Bauten, Kisten oder Farmen anderer Spieler, wenn du keine Erlaubnis dafür hast. Dazu gehört auch, fremde Vaults ohne Einladung zu betreten oder zu plündern."
+    subrules:
+      - text: "Eigene Bauten dürfen im Rahmen der Teamhälften geschützt werden (z. B. mit Vaults), fremde Bauten sind tabu."
+      - text: "Versehentliche Schäden (z. B. durch Creeper-Explosionen) sind kein Griefing, sollten aber nach Möglichkeit wieder gutgemacht werden."
+  - name: "Respektvoller Umgang"
+    text: "Behandle andere Spieler respektvoll. Beleidigungen, Spam, Werbung, diskriminierende Inhalte und Stalking sind verboten – auch in Namen, Skins, Schildern, Büchern oder hochgeladenen Bildern."
+    subrules:
+      - text: "Streitigkeiten im Chat werden von den Admins entschieden. Weiterstreiten trotz Ermahnung kann zu einem Chat- oder Server-Bann führen."
+  - name: "Diamanten und Fundstücke"
+    text: "Diamanten, die auf dem Boden liegen, gehören niemandem, bis sie jemand aufhebt – außer markierte Belohnungen (z. B. aus der Kriegszeit). Wer zuerst aufhebt, dem gehören sie, solange die Regel Kein Cheating (§1) eingehalten wird."
+    subrules:
+      - text: "Belohnungs-Diamanten aus Events oder der Kriegszeit gehören dem Team, das sie gewonnen hat; fremde Spieler dürfen sie nicht aufsammeln."
+  - name: "Vaults"
+    text: "Ein Vault gehört seinem Besitzer und den eingeladenen Mitnutzern. Nur sie dürfen Diamanten entnehmen oder Mitnutzer einladen und entfernen."
+    subrules:
+      - text: "Teile deinen Vault niemals mit Spielern, denen du nicht vertraust – eingeladene Mitnutzer können Diamanten entnehmen."
+      - text: "Ein beanspruchter Vault kann vom Besitzer jederzeit freigegeben werden; eingeladene Spieler verlieren dann ihren Zugriff."
+  - name: "Events"
+    text: "Events werden in eigenen Welten gebaut und laufen erst nach der Annahme durch einen Admin. Im Event gelten die Regeln des Erstellers, solange sie nicht gegen diese Serverregeln verstoßen."
+    subrules:
+      - text: "Fremde Events dürfen weder betreten noch verändert werden, solange sie nicht für dich freigegeben sind."
+      - text: "Items aus Events bleiben in der Event-Welt und werden beim Verlassen mit deinem normalen Inventar verrechnet."
+  - name: "Verstöße und Meldungen"
+    text: "Bei Verstößen gegen diese Regeln entscheiden die Admins über die Konsequenzen – von einer Verwarnung bis zur dauerhaften Sperre, je nach Schwere und Wiederholung."
+    subrules:
+      - text: "Wenn du einen Verstoß siehst, melde ihn über das Menü (Button \"Melden\") oder mit /report, statt selbst einzugreifen oder dich zu rächen."
+      - text: "Falsche Anschuldigungen und das Ausnutzen des Meldesystems können selbst Konsequenzen haben."

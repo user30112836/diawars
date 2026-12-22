@@ -313,27 +313,45 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             "add" -> {
                 val text = args.drop(1).joinToString(" ")
                 if (text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules add <text> (\"§1 …\" = Abschnitt, \"§1.1 …\" = Paragraf, \"-\" = Leerzeile)</red>"))
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules add <name> [| erklärung]</red>"))
                     return
                 }
-                sender.sendMessage(mm(manager.addEntry(text)))
+                sender.sendMessage(mm(manager.addRule(text)))
+            }
+            "addsub" -> {
+                val label = args.getOrNull(1)
+                val text = args.drop(2).joinToString(" ")
+                if (label == null || text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules addsub <§nr> [name |] <text></red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.addSubRule(label, text)))
+            }
+            "setname" -> {
+                val label = args.getOrNull(1)
+                val text = args.drop(2).joinToString(" ")
+                if (label == null || text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules setname <§label> <name> (\"-\" = löschen)</red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.setName(label, text)))
+            }
+            "settext" -> {
+                val label = args.getOrNull(1)
+                val text = args.drop(2).joinToString(" ")
+                if (label == null || text.isBlank()) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules settext <§label> <text> (\"-\" = löschen, \\n = Zeilenumbruch)</red>"))
+                    return
+                }
+                sender.sendMessage(mm(manager.setText(label, text)))
             }
             "remove" -> {
-                val index = args.getOrNull(1)?.toIntOrNull()
-                if (index == null) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules remove <nummer></red>"))
+                val label = args.getOrNull(1)
+                if (label == null) {
+                    sender.sendMessage(mm("<red>Verwendung: /admin rules remove <§label></red>"))
                     return
                 }
-                sender.sendMessage(mm(manager.removeEntry(index)))
-            }
-            "set" -> {
-                val index = args.getOrNull(1)?.toIntOrNull()
-                val text = args.drop(2).joinToString(" ")
-                if (index == null || text.isBlank()) {
-                    sender.sendMessage(mm("<red>Verwendung: /admin rules set <nummer> <text> (\"-\" = Leerzeile)</red>"))
-                    return
-                }
-                sender.sendMessage(mm(manager.setEntry(index, text)))
+                sender.sendMessage(mm(manager.removeByLabel(label)))
             }
             "title" -> {
                 val text = args.drop(1).joinToString(" ")
@@ -352,10 +370,12 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
             mm(
                 """
                 <gold>=== Serverregeln-Administration (rules.yml) ===</gold>
-                <yellow>/admin rules list</yellow><gray> - Regeln mit Eintrag-Nummern anzeigen</gray>
-                <yellow>/admin rules add <text></yellow><gray> - Regel anhängen ("§1 …" = Abschnitt, "§1.1 …" = Paragraf, "-" = Leerzeile; ohne Präfix wird automatisch nummeriert)</gray>
-                <yellow>/admin rules set <nummer> <text></yellow><gray> - Eintrag ändern ("-" = Leerzeile)</gray>
-                <yellow>/admin rules remove <nummer></yellow><gray> - Eintrag löschen</gray>
+                <yellow>/admin rules list</yellow><gray> - Regeln mit §-Nummern anzeigen</gray>
+                <yellow>/admin rules add <name> [| erklärung]</yellow><gray> - Neue Hauptregel (§n) anhängen</gray>
+                <yellow>/admin rules addsub <§nr> [name |] <text></yellow><gray> - Unterregel (§n.m) zu einer Hauptregel hinzufügen</gray>
+                <yellow>/admin rules setname <§label> <name></yellow><gray> - Überschrift ändern ("-" = löschen)</gray>
+                <yellow>/admin rules settext <§label> <text></yellow><gray> - Erklärung/Text ändern ("-" = löschen, \n = Zeilenumbruch)</gray>
+                <yellow>/admin rules remove <§label></yellow><gray> - Regel (§1, inkl. Unterregeln) oder Unterregel (§1.1) löschen</gray>
                 <yellow>/admin rules title <titel></yellow><gray> - Titel setzen</gray>
                 """.trimIndent(),
             ),
@@ -1815,7 +1835,7 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
                 <yellow>/admin playtime top <total|longest|last> [anzahl]</yellow><gray> - Spielzeit-Rangliste</gray>
                 <yellow>/admin playtime server [stunden]</yellow><gray> - Online-Spieler über Zeit</gray>
                 <yellow>/admin realtime</yellow><gray> - Aktuelle Server-Echtzeit anzeigen</gray>
-                <yellow>/admin rules list|add|set|remove|title</yellow><gray> - Serverregeln verwalten (rules.yml, siehe auch /rules)</gray>
+                <yellow>/admin rules list|add|addsub|setname|settext|remove|title</yellow><gray> - Serverregeln verwalten (rules.yml, siehe auch /rules)</gray>
                 """.trimIndent(),
             ),
         )
@@ -1931,12 +1951,17 @@ class AdminCommand(private val plugin: Diawars) : CommandExecutor, TabCompleter 
 
             "rules" -> {
                 if (args.size == 2) {
-                    return listOf("list", "add", "set", "remove", "title").filter { it.startsWith(args[1].lowercase()) }
+                    return listOf("list", "add", "addsub", "setname", "settext", "remove", "title").filter { it.startsWith(args[1].lowercase()) }
                 }
-                if (args.size == 3 && args[1].equals("remove", ignoreCase = true) ||
-                    args.size == 3 && args[1].equals("set", ignoreCase = true)) {
-                    return (1..plugin.rulesManager.entryCount()).map { it.toString() }
-                        .filter { it.startsWith(args[2]) }
+                if (args.size == 3 && args[1].equals("addsub", ignoreCase = true)) {
+                    return plugin.rulesManager.mainLabels()
+                        .filter { it.startsWith(args[2], ignoreCase = true) }
+                }
+                if (args.size == 3 && (args[1].equals("remove", ignoreCase = true) ||
+                    args[1].equals("setname", ignoreCase = true) ||
+                    args[1].equals("settext", ignoreCase = true))) {
+                    return plugin.rulesManager.labels()
+                        .filter { it.startsWith(args[2], ignoreCase = true) }
                 }
             }
 

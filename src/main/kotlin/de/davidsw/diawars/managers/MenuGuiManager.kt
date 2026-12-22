@@ -123,7 +123,7 @@ class MenuGuiManager(private val plugin: Diawars) {
         "events" -> buildEvents(player)
         "event_config" -> buildEventConfig(player, filter)
         "leaderboard" -> buildLeaderboard(player, filter)
-        "rules" -> plugin.rulesManager.buildSection()
+        "rules" -> plugin.rulesManager.buildSection(filter)
         "image" -> buildImage(player, filter)
         else -> JsonObject().apply { addProperty("error", "Unbekannter Bereich.") }
     }
